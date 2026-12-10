@@ -1,0 +1,141 @@
+{
+  "date" : "2026-12-09T14:57:49Z",
+  "downloadMB" : 207.28184032440186,
+  "engine" : "whisperKit",
+  "firstLoadSeconds" : 34.954110980033875,
+  "languageMode" : "auto",
+  "latency" : {
+    "03s" : {
+      "clips" : 28,
+      "p50" : 0.404105544090271,
+      "p95" : 0.5375826299190521,
+      "realTimeFactor" : 9.58819616397535
+    },
+    "10s" : {
+      "clips" : 45,
+      "p50" : 0.7107880115509033,
+      "p95" : 1.3400168180465697,
+      "realTimeFactor" : 12.60928379338006
+    },
+    "30s" : {
+      "clips" : 5,
+      "p50" : 1.2511359453201294,
+      "p95" : 1.6673407554626465,
+      "realTimeFactor" : 17.15971113716646
+    },
+    "90s" : {
+      "clips" : 2,
+      "p50" : 4.216175556182861,
+      "p95" : 4.518137681484222,
+      "realTimeFactor" : 22.531082668199964
+    }
+  },
+  "machine" : "Mac14,6 Apple M2 Max",
+  "memoryGB" : 32,
+  "model" : "whisper-small",
+  "modelWasOnDisk" : false,
+  "os" : "Version 15.6.1 (Build 24G90)",
+  "peakMemoryMB" : 350.6907958984375,
+  "reloadSeconds" : 3.56905996799469,
+  "sets" : {
+    "fleurs-de" : {
+      "capitalizedShare" : 1,
+      "clips" : 8,
+      "errors" : {
+        "deletions" : 1,
+        "insertions" : 1,
+        "referenceWords" : 165,
+        "substitutions" : 14
+      },
+      "punctuatedShare" : 1,
+      "wer" : 0.09696969696969697
+    },
+    "fleurs-es" : {
+      "capitalizedShare" : 1,
+      "clips" : 8,
+      "errors" : {
+        "deletions" : 2,
+        "insertions" : 2,
+        "referenceWords" : 186,
+        "substitutions" : 10
+      },
+      "punctuatedShare" : 0.875,
+      "wer" : 0.07526881720430108
+    },
+    "fleurs-fr" : {
+      "capitalizedShare" : 1,
+      "clips" : 8,
+      "errors" : {
+        "deletions" : 4,
+        "insertions" : 3,
+        "referenceWords" : 188,
+        "substitutions" : 31
+      },
+      "punctuatedShare" : 1,
+      "wer" : 0.20212765957446807
+    },
+    "fleurs-it" : {
+      "capitalizedShare" : 0.875,
+      "clips" : 8,
+      "errors" : {
+        "deletions" : 5,
+        "insertions" : 0,
+        "referenceWords" : 175,
+        "substitutions" : 28
+      },
+      "punctuatedShare" : 1,
+      "wer" : 0.18857142857142858
+    },
+    "fleurs-nl" : {
+      "capitalizedShare" : 0.875,
+      "clips" : 8,
+      "errors" : {
+        "deletions" : 35,
+        "insertions" : 6,
+        "referenceWords" : 217,
+        "substitutions" : 40
+      },
+      "punctuatedShare" : 0.875,
+      "wer" : 0.37327188940092165
+    },
+    "librispeech-clean" : {
+      "capitalizedShare" : 1,
+      "clips" : 16,
+      "errors" : {
+        "deletions" : 0,
+        "insertions" : 2,
+        "referenceWords" : 296,
+        "substitutions" : 7
+      },
+      "punctuatedShare" : 1,
+      "wer" : 0.030405405405405407
+    },
+    "librispeech-long" : {
+      "capitalizedShare" : 0.75,
+      "clips" : 4,
+      "errors" : {
+        "deletions" : 2,
+        "insertions" : 1,
+        "referenceWords" : 643,
+        "substitutions" : 22
+      },
+      "punctuatedShare" : 1,
+      "wer" : 0.038880248833592534
+    },
+    "librispeech-other" : {
+      "capitalizedShare" : 0.6875,
+      "clips" : 16,
+      "errors" : {
+        "deletions" : 4,
+        "insertions" : 0,
+        "referenceWords" : 278,
+        "substitutions" : 20
+      },
+      "punctuatedShare" : 0.9375,
+      "wer" : 0.08633093525179857
+    }
+  },
+  "silenceClips" : 4,
+  "silenceWithText" : 4,
+  "variant" : "openai_whisper-small_216MB"
+}

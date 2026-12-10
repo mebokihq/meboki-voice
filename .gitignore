@@ -1,0 +1,10 @@
+.build/
+build/
+.swiftpm/
+*.xcodeproj
+.DS_Store
+# Test-set audio is downloaded by eval/testset/fetch.py, never committed.
+eval/testset/audio/
+eval/testset/cache/
+__pycache__/
+*.pyc

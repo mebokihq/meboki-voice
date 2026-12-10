@@ -1,0 +1,39 @@
+{
+  "date" : "2026-12-09T14:58:44Z",
+  "downloadMB" : 139.92257404327393,
+  "engine" : "whisperKit",
+  "firstLoadSeconds" : 3.3246620893478394,
+  "languageMode" : "auto",
+  "latency" : {
+    "03s" : {
+      "clips" : 1,
+      "p50" : 0.06669092178344727,
+      "p95" : 0.06669092178344727,
+      "realTimeFactor" : 27.14012569622697
+    }
+  },
+  "machine" : "Mac14,6 Apple M2 Max",
+  "memoryGB" : 32,
+  "model" : "whisper-base",
+  "modelWasOnDisk" : true,
+  "os" : "Version 15.6.1 (Build 24G90)",
+  "peakMemoryMB" : 63.01824951171875,
+  "reloadSeconds" : 3.247668981552124,
+  "sets" : {
+    "librispeech-clean" : {
+      "capitalizedShare" : 1,
+      "clips" : 1,
+      "errors" : {
+        "deletions" : 0,
+        "insertions" : 0,
+        "referenceWords" : 3,
+        "substitutions" : 0
+      },
+      "punctuatedShare" : 1,
+      "wer" : 0
+    }
+  },
+  "silenceClips" : 0,
+  "silenceWithText" : 0,
+  "variant" : "openai_whisper-base"
+}
