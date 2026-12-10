@@ -79,20 +79,6 @@ struct LevelBars: View {
     }
 }
 
-/// Settings › History: a placeholder until stage 5 (design_code.md §5.2).
-struct HistoryPane: View {
-    var body: some View {
-        VStack(spacing: 4) {
-            Text("History comes in a later version").font(.system(size: 14, weight: .semibold)).foregroundStyle(DS.text)
-            Text("Right now nothing is saved: the text goes into your app and the audio is thrown away.")
-                .font(.system(size: 12.5)).foregroundStyle(DS.textSecondary).multilineTextAlignment(.center)
-        }
-        .padding(.vertical, 40)
-        .padding(.horizontal, 20)
-        .frame(maxWidth: .infinity)
-    }
-}
-
 /// Settings › Text: a placeholder until stage 6 (design_code.md §5.5).
 struct TextPane: View {
     var body: some View {
@@ -113,6 +99,7 @@ struct TextPane: View {
 struct PrivacyPane: View {
     @ObservedObject var model: SettingsModel
     @AppStorage(Prefs.Key.log) private var log = false
+    @AppStorage(Prefs.Key.historyKeep) private var keepRaw = HistoryKeep.default.rawValue
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -139,9 +126,9 @@ struct PrivacyPane: View {
             SettingsGroup {
                 SettingsRow("Audio sent to the internet") { Pill("Never", kind: .success) }
                 SettingsDivider()
-                SettingsRow("Recordings and text", subtitle: "Held in memory while the model listens, then thrown away") {
+                SettingsRow("Recordings and text", subtitle: recordingsSubtitle) {
                     HStack(spacing: 8) {
-                        Pill("Not saved")
+                        Pill(keep.privacyPill)
                         Button("History…") { model.pane = .history }.buttonStyle(.ds(.secondary, small: true))
                     }
                 }
@@ -166,6 +153,16 @@ struct PrivacyPane: View {
                     }
                 })
             }
+        }
+    }
+
+    private var keep: HistoryKeep { HistoryKeep(rawValue: keepRaw) ?? .default }
+
+    private var recordingsSubtitle: String {
+        switch keep {
+        case .off: return "Held in memory while the model listens, then thrown away"
+        case .forever: return "Saved on this Mac for History, until you delete them"
+        default: return "Saved on this Mac for History, then deleted"
         }
     }
 

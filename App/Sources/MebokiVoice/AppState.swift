@@ -16,9 +16,10 @@ final class AppState: ObservableObject {
         case idle, loading, ready, failed(String)
     }
 
-    /// One dictation of this session (memory only; History is stage 5).
+    /// A recent dictation for the popover and the menu: History's newest entries, or this session's when History
+    /// is off (memory only).
     struct Recent: Identifiable, Equatable {
-        let id = UUID()
+        var id = UUID()
         let text: String
         let date: Date
     }
@@ -42,6 +43,11 @@ final class AppState: ObservableObject {
     func addRecent(_ text: String) {
         recent.insert(Recent(text: text, date: Date()), at: 0)
         if recent.count > 5 { recent.removeLast(recent.count - 5) }
+    }
+
+    func setRecent(_ list: [Recent]) {
+        let five = Array(list.prefix(5))
+        if five != recent { recent = five }
     }
 
     var lastText: String? { recent.first?.text }

@@ -10,6 +10,7 @@ import SwiftUI
 final class UIDemo {
     private let state = AppState()
     private let store = ModelStore()
+    private let history = HistoryStore(root: FileManager.default.temporaryDirectory.appendingPathComponent("voice-history-demo"))
     private var window: NSWindow?
     private var settings: SettingsWindowController?
 
@@ -58,10 +59,28 @@ final class UIDemo {
         } else {
             let pane = arg(after: "--settings-demo").flatMap(SettingsPane.init) ?? .general
             let model = SettingsModel(pane: pane, inspectedModelID: arg(after: "--inspect") ?? Prefs.model.id)
-            let view = SettingsRootView(model: model, state: state, store: store)
+            if pane == .history, !args.contains("--empty") { seedHistory() }
+            if let q = arg(after: "--query") { model.historyQuery = q }
+            let view = SettingsRootView(model: model, state: state, store: store, history: history)
                 .frame(width: SettingsWindowController.defaultSize.width, height: SettingsWindowController.defaultSize.height)
             show(AnyView(view), size: SettingsWindowController.defaultSize)
         }
+    }
+
+    /// Made-up dictations for `--settings-demo history` (no audio files: the play buttons show disabled).
+    private func seedHistory() {
+        let now = Date()
+        func bars(_ seed: Int) -> [Float] {
+            (0..<44).map { i in Float(abs(sin(Double(i * seed) / 5)) * (i < 3 || i > 40 ? 0.1 : 1)) }
+        }
+        history.seedForDemo([
+            HistoryEntry(date: now.addingTimeInterval(-120), text: "The meeting moved to Thursday at ten, can you update the invite?",
+                         words: 12, seconds: 4.6, appName: "Mail", audioFile: nil, bars: bars(3)),
+            HistoryEntry(date: now.addingTimeInterval(-3_000), text: "Book the train for Friday morning.",
+                         words: 6, seconds: 2.4, appName: "Notes", bars: bars(5)),
+            HistoryEntry(date: now.addingTimeInterval(-90_000), text: "Remind me to send the draft to Anna before lunch, and attach last week's numbers.",
+                         words: 15, seconds: 6.1, appName: "Slack", bars: bars(7)),
+        ])
     }
 
     private func show(_ view: AnyView, size: NSSize?) {

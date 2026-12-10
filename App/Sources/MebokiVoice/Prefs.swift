@@ -28,6 +28,8 @@ enum Prefs {
         static let log = "debugLog"
         static let settingsWindowSize = "settingsWindowSize"
         static let lastSettingsPane = "lastSettingsPane"
+        /// Settings › History › Keep dictations (`HistoryKeep`, default forever: D2).
+        static let historyKeep = "historyKeep"
         /// The Welcome window was finished or closed by the user (design_code.md §7).
         static let onboardingDone = "onboardingDone"
     }
@@ -48,6 +50,7 @@ enum Prefs {
             Key.idleUnloadMinutes: 15,
             Key.stopAfterSilence: 0.0,
             Key.maxSeconds: 300.0,
+            Key.historyKeep: HistoryKeep.default.rawValue,
         ])
         // Stage 1 stored a modifier name under `dictationKey`.
         if d.data(forKey: Key.shortcut) == nil, let old = d.string(forKey: Key.legacyKey) {
@@ -101,6 +104,11 @@ enum Prefs {
     }
     /// Toggle mode: seconds of silence after speech that end a dictation; 0 = off.
     static var stopAfterSilence: TimeInterval { d.double(forKey: Key.stopAfterSilence) }
+    /// How long History keeps dictations.
+    static var historyKeep: HistoryKeep {
+        get { d.string(forKey: Key.historyKeep).flatMap(HistoryKeep.init) ?? .default }
+        set { d.set(newValue.rawValue, forKey: Key.historyKeep) }
+    }
     /// Longest dictation in seconds; recording stops by itself after it.
     static var maxSeconds: TimeInterval { d.double(forKey: Key.maxSeconds) }
 }

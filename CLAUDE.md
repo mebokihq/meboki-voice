@@ -38,21 +38,24 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
   every model file at a pinned Hugging Face commit with size and SHA-256; never edit by hand), `ModelFile` (+
   `isInstalled`, `ByteSize`), `SpeechEngine` protocol, `KeyGesture` (hold / toggle / Esc / shortcut detection),
   `DictationShortcut` (modifier alone, key with ⌃ ⌥ ⌘, or function key), `SilenceStop`, `InsertText`,
-  `WordErrorRate`, `AudioLevel`, `LevelMeter` (island wave, `DictationWords`).
+  `WordErrorRate`, `AudioLevel`, `LevelMeter` (island wave, `DictationWords`), `History` (`HistoryKeep`,
+  `HistoryEntry`, prune / search / by day, `Waveform`).
 - `Packages/Engines/Sources/MebokiVoiceEngines`: `ParakeetEngine` (FluidAudio), `WhisperKitEngine`,
   `AudioFileReader`, `MemoryFootprint`, `Engines.make`.
 - `App/Sources/MebokiVoice`: `AppDelegate` (the dictation loop, popover / menu / Settings wiring, idle unload,
   right-click menu), `AppState` (what the UI shows), `Prefs` (UserDefaults keys; panes bind with `@AppStorage`),
   `ModelStore` (pinned multi-file downloads, pause / resume, SHA-256, disk check), `Accessibility` (`AX`,
   `SystemSettings`), `Audio/AudioCapture` (AVAudioEngine → 16 kHz mono, chosen input device), `Audio/AudioDevices`
-  (Core Audio inputs), `Keys/KeyMonitor` (CGEventTap: modifier-only keys and combos, Esc while recording),
+  (Core Audio inputs), `Keys/KeyMonitor` (CGEventTap: modifier-only keys and combos, Esc while recording, ⌃⌥V
+  Paste last), `History/` (`HistoryStore`: `history.json` + AAC files in Application Support, retention;
+  `HistoryPlayer`; `HistoryPane`),
   `Insert/Inserter` (paste with clipboard restore, or typing), `Island/` (`IslandPanel`, `IslandView`, `IslandDemo`:
   `MebokiVoice --island-demo [state]`), `Design/` (tokens, glass, components, copied from Meboki), `MenuBar/`
   (`StatusItem`: left-click popover, right-click menu; `PopoverView` + `PopoverPanel`), `Settings/`
   (`SettingsWindow`, `SettingsComponents`, `Panes/`), `Onboarding/` (Welcome window: `OnboardingWindow` with
   `OnboardingModel` and `AppMenus`, `OnboardingViews`; first launch, `Prefs.onboardingDone`; a dictation started on
   its Try it page fills the page's box instead of pasting), `Demo` (DEBUG `--settings-demo <pane>`, `--popover-demo
-  [state]`, `--onboarding-demo <step>`; `MEBOKI_VOICE_SNAPSHOT=<png>` draws to a file and quits), `Log`.
+  [state]`, `--onboarding-demo <step>`, `--settings-demo history [--empty] [--query x]`; `MEBOKI_VOICE_SNAPSHOT=<png>` draws to a file and quits), `Log`.
 - `Scripts/pin-models.py`: rewrites `ModelFiles.swift` (`--check` verifies it). Changing a commit is a model-file
   change: run `voice-bench` after.
 - `eval/`: `bench/` (`voice-bench`), `testset/fetch.py`, `report.py`, `results/`.

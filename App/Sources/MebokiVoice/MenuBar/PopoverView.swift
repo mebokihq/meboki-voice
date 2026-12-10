@@ -10,6 +10,7 @@ struct PopoverActions {
     var openSettings: (SettingsPane?) -> Void = { _ in }
     var fixProblem: (AppState.Problem) -> Void = { _ in }
     var copy: (String) -> Void = { _ in }
+    var pasteLast: () -> Void = {}
     var setLanguage: (String?) -> Void = { _ in }
     var quit: () -> Void = {}
 }
@@ -241,9 +242,18 @@ struct PopoverView: View {
     @ViewBuilder private var recent: some View {
         if !state.recent.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Recent").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(DS.textSecondary)
-                    .padding(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-                    .accessibilityAddTraits(.isHeader)
+                HStack {
+                    Text("Recent").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(DS.textSecondary)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button { actions.pasteLast() } label: {
+                        Text("Paste last ⌃⌥V").font(.system(size: 11.5))
+                    }
+                    .buttonStyle(.dsLink)
+                    .disabled(state.isRecording || state.phase == .writing)
+                    .accessibilityLabel("Paste the last dictation, Control Option V")
+                }
+                .padding(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
                 ForEach(state.recent.prefix(3)) { r in
                     RecentRow(text: r.text, when: copiedID == r.id ? "Copied" : r.age(), copied: copiedID == r.id) {
                         actions.copy(r.text)

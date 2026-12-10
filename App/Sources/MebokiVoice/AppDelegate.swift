@@ -11,6 +11,11 @@ import ServiceManagement
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let state = AppState()
     let store = ModelStore()
+    let history = HistoryStore()
+    /// This session's dictations while History is off (memory only).
+    private var sessionRecent: [AppState.Recent] = []
+    private var pruneTimer: Timer?
+    private var historyKeep = Prefs.historyKeep
 
     private let menu = NSMenu()
     private var status: StatusItem!
@@ -71,6 +76,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.objectWillChange.merge(with: state.objectWillChange).receive(on: DispatchQueue.main)
             .sink { [weak self] in DispatchQueue.main.async { self?.updateStatus() } }
             .store(in: &subs)
+        history.load()
+        history.$entries.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.refreshRecent() } }
+            .store(in: &subs)
+        // Retention runs at launch, when Keep changes, and every hour.
+        pruneTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.history.prune() }
+        }
         state.$recent.dropFirst().receive(on: DispatchQueue.main)
             .sink { [weak self] _ in DispatchQueue.main.async { self?.popover.refit() } }
             .store(in: &subs)
@@ -120,6 +133,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if state.language != Prefs.language { state.language = Prefs.language }
         if status.isVisible != Prefs.showInMenuBar { status.isVisible = Prefs.showInMenuBar }
         if Prefs.idleUnloadMinutes != idleMinutes { scheduleIdleUnload() }
+        if Prefs.historyKeep != historyKeep {
+            historyKeep = Prefs.historyKeep
+            history.prune()
+            if !historyKeep.saves { sessionRecent = [] }
+            refreshRecent()
+        }
+    }
+
+    // MARK: History (design_code.md §5.2)
+
+    /// The popover's and the menu's Recent: History's newest entries, or this session's when History is off.
+    private func refreshRecent() {
+        if Prefs.historyKeep.saves {
+            state.setRecent(history.entries.prefix(5).map { AppState.Recent(id: $0.id, text: $0.text, date: $0.date) })
+        } else {
+            state.setRecent(sessionRecent)
+        }
+    }
+
+    /// Settings › History › Keep dictations: a change that deletes saved dictations asks first.
+    private func setHistoryKeep(_ keep: HistoryKeep) {
+        let n = history.wouldExpire(under: keep)
+        if n > 0 {
+            let alert = NSAlert()
+            if keep.saves {
+                alert.messageText = "Keep dictations for \(keep.title)?"
+                alert.informativeText = n == 1 ? "1 older dictation and its recording will be deleted now."
+                    : "\(n) older dictations and their recordings will be deleted now."
+                alert.addButton(withTitle: "Delete \(n == 1 ? "1 Dictation" : "\(n) Dictations")")
+            } else {
+                alert.messageText = "Turn off History?"
+                alert.informativeText = n == 1 ? "The saved dictation and its recording will be deleted."
+                    : "All \(n) saved dictations and their recordings will be deleted."
+                alert.addButton(withTitle: "Turn Off and Delete")
+            }
+            alert.addButton(withTitle: "Cancel")
+            alert.buttons.first?.hasDestructiveAction = true
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        }
+        Prefs.historyKeep = keep
+    }
+
+    private func confirmClearHistory() {
+        let n = history.entries.count
+        guard n > 0 else { return }
+        let alert = NSAlert()
+        alert.messageText = "Delete all dictations?"
+        alert.informativeText = n == 1 ? "The saved dictation and its recording will be deleted. This can't be undone."
+            : "All \(n) saved dictations and their recordings will be deleted. This can't be undone."
+        alert.addButton(withTitle: "Delete All")
+        alert.addButton(withTitle: "Cancel")
+        alert.buttons.first?.hasDestructiveAction = true
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        history.clearAll()
+        sessionRecent = []
+        refreshRecent()
     }
 
     private func refreshSystemState() {
@@ -244,6 +313,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .keyUp: action = gesture.keyUp()
         case .otherKey: action = gesture.otherKey()
         case .escape: action = gesture.escape()
+        case .pasteLast:
+            guard state.phase == .idle, state.lastText != nil else { return false }
+            pasteLast(byKey: true)
+            return true
         }
         switch action {
         case .none: return false
@@ -420,7 +493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { [weak self] in
             do {
                 let t = try await engine.transcribe(samples: samples, language: language)
-                self?.deliver(t, target: target, keyUp: keyUp, micDelay: micDelay)
+                self?.deliver(t, samples: samples, target: target, keyUp: keyUp, micDelay: micDelay)
             } catch {
                 guard let self else { return }
                 self.isWriting = false
@@ -433,7 +506,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func deliver(_ t: Transcript, target: NSRunningApplication?, keyUp: Date, micDelay: TimeInterval?) {
+    private func deliver(_ t: Transcript, samples: [Float], target: NSRunningApplication?, keyUp: Date,
+                         micDelay: TimeInterval?) {
         isWriting = false
         state.phase = .idle
         scheduleIdleUnload()
@@ -453,9 +527,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                              t.audioSeconds, t.processingSeconds, words))
             return
         }
-        state.addRecent(text.trimmingCharacters(in: .whitespaces))
         let front = NSWorkspace.shared.frontmostApplication
         var outcome: String
+        var secure = false
         if let target, front?.processIdentifier != target.processIdentifier {
             // Focus moved to another app while talking: don't type into the wrong place.
             Inserter.copy(text)
@@ -464,6 +538,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                              detail: "you switched apps. Paste it with ⌘V"), duration: 5)
         } else if Inserter.insert(text, mode: Prefs.insertMode) == .secureInput {
             outcome = "secure input"
+            secure = true
             island.showMessage(IslandMessage(kind: .warning, symbol: "lock.fill", title: "A password field is active",
                                              detail: "nothing was inserted"), duration: 5)
         } else {
@@ -471,10 +546,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let took = Date().timeIntervalSince(keyUp)
             if Prefs.showIsland { island.showInserted(words: words, seconds: took) } else { island.hide(animated: false) }
         }
+        // A password field was active: what was said may be a secret, so it isn't kept (PLAN §6.2 step 6).
+        if !secure { remember(text.trimmingCharacters(in: .whitespaces), samples: samples, app: target) }
         Log.write(String(format: "dictation: %.1f s audio, mic live after %@, transcribe %.3f s, key-up → %@ %.3f s, %d words, app %@",
                          t.audioSeconds, micDelay.map { String(format: "%.3f s", $0) } ?? "?",
                          t.processingSeconds, outcome, Date().timeIntervalSince(keyUp), words,
                          target?.bundleIdentifier ?? "?"))
+    }
+
+    /// Saves the dictation to History (Keep ≠ Off), or to this session's Recent list.
+    private func remember(_ text: String, samples: [Float], app: NSRunningApplication?) {
+        if Prefs.historyKeep.saves {
+            history.add(text: text, samples: samples, app: app, modelID: engine.model.id)
+        } else {
+            sessionRecent.insert(AppState.Recent(text: text, date: Date()), at: 0)
+            if sessionRecent.count > 5 { sessionRecent.removeLast(sessionRecent.count - 5) }
+            refreshRecent()
+        }
     }
 
     private func showNothingHeard() {
@@ -482,15 +570,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                            duration: 3)
     }
 
-    /// Pastes the last dictation into the frontmost app (menu › Paste Last Dictation).
-    private func pasteLast() {
+    /// Pastes the last dictation into the frontmost app (⌃⌥V, menu › Paste Last Dictation, the popover's
+    /// "Paste last"). From the key it waits for ⌃ and ⌥ to come up, so the paste isn't read as ⌃⌥⌘V.
+    private func pasteLast(byKey: Bool = false) {
         guard let text = state.lastText else { return }
-        // The menu has closed; let the app in front take the keyboard back first.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+        let insert = { [weak self] in
             if Inserter.insert(text + (Prefs.addSpaceAfter ? " " : ""), mode: Prefs.insertMode) == .secureInput {
                 self?.island.showMessage(IslandMessage(kind: .warning, symbol: "lock.fill", title: "A password field is active",
                                                        detail: "nothing was inserted"), duration: 4)
             }
+            Log.write("paste last: \(InsertText.wordCount(text)) words")
+        }
+        guard byKey else {
+            // The menu or popover has closed; let the app in front take the keyboard back first.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: insert)
+            return
+        }
+        let started = Date()
+        Timer.scheduledTimer(withTimeInterval: 0.03, repeats: true) { timer in
+            let flags = CGEventSource.flagsState(.combinedSessionState)
+            let held = flags.contains(.maskControl) || flags.contains(.maskAlternate)
+            guard !held || Date().timeIntervalSince(started) > 1.5 else { return }
+            timer.invalidate()
+            MainActor.assumeIsolated { insert() }
         }
     }
 
@@ -530,6 +632,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             openSettings: { [weak self] pane in self?.showSettings(pane) },
             fixProblem: { [weak self] p in self?.fix(p) },
             copy: { text in Inserter.copy(text) },
+            pasteLast: { [weak self] in
+                self?.popover.hide(animated: false)
+                self?.pasteLast()
+            },
             setLanguage: { code in Prefs.language = code },
             quit: { NSApp.terminate(nil) })
     }
@@ -586,8 +692,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.state.shortcut = s
             },
             micTest: { [weak self] on in self?.micTest(on, for: .settings) },
-            showWelcome: { [weak self] in self?.showOnboarding() })
-        return SettingsWindowController(model: settingsModel, state: state, store: store)
+            showWelcome: { [weak self] in self?.showOnboarding() },
+            setHistoryKeep: { [weak self] keep in self?.setHistoryKeep(keep) },
+            copy: { text in Inserter.copy(text) },
+            deleteEntry: { [weak self] id in self?.history.delete(id) },
+            clearHistory: { [weak self] in self?.confirmClearHistory() })
+        return SettingsWindowController(model: settingsModel, state: state, store: store, history: history)
     }
 
     private func confirmDelete(_ m: SpeechModel) {
@@ -778,7 +888,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         start.attributedTitle = Self.titleWithHint(state.isRecording ? "Stop Dictation" : "Start Dictation",
                                                    hint: "\(verb) \(state.shortcut.display)")
         menu.addItem(start)
-        menu.addItem(action("Paste Last Dictation", enabled: state.lastText != nil) { [weak self] in self?.pasteLast() })
+        let paste = action("Paste Last Dictation", key: "v", enabled: state.lastText != nil) { [weak self] in self?.pasteLast() }
+        paste.keyEquivalentModifierMask = [.control, .option]
+        menu.addItem(paste)
 
         let recentItem = NSMenuItem(title: "Recent Dictations", action: nil, keyEquivalent: "")
         let recentMenu = NSMenu()
@@ -786,8 +898,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let title = r.text.count > 60 ? String(r.text.prefix(57)) + "…" : r.text
             recentMenu.addItem(action(title) { Inserter.copy(r.text) })
         }
+        if Prefs.historyKeep.saves {
+            if !state.recent.isEmpty { recentMenu.addItem(.separator()) }
+            recentMenu.addItem(action("Show History…") { [weak self] in self?.showSettings(.history) })
+        }
         recentItem.submenu = recentMenu
-        recentItem.isEnabled = !state.recent.isEmpty
+        recentItem.isEnabled = recentMenu.numberOfItems > 0
         menu.addItem(recentItem)
 
         let micItem = NSMenuItem(title: "Microphone", action: nil, keyEquivalent: "")

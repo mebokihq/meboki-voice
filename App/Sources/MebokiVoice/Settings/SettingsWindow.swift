@@ -57,7 +57,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
                         "Spoken language", "Language", "Cancel", "Esc", "Insert by", "Paste", "Type",
                         "Restore clipboard", "Clipboard", "Add a space after", "Launch at login", "Show in menu bar",
                         "Sounds", "Island"]
-        case .history: ["History", "Recordings", "Keep dictations", "Recent"]
+        case .history: ["History", "Recordings", "Keep dictations", "Recent", "Clear all", "Paste last", "Play"]
         case .models: ["Model", "Parakeet", "Whisper", "Download", "Delete", "Unload when idle", "Memory",
                        "Hugging Face", "Models folder"]
         case .microphone: ["Microphone", "Input", "Device", "AirPods", "Input level", "Test", "Lower other audio",
@@ -94,6 +94,12 @@ struct SettingsActions {
     var micTest: (Bool) -> Void = { _ in }
     /// Settings › About › Welcome Guide.
     var showWelcome: () -> Void = {}
+    /// Settings › History › Keep dictations (asks first when saved dictations would be deleted).
+    var setHistoryKeep: (HistoryKeep) -> Void = { _ in }
+    var copy: (String) -> Void = { _ in }
+    var deleteEntry: (UUID) -> Void = { _ in }
+    /// Asks, then deletes every saved dictation.
+    var clearHistory: () -> Void = {}
 }
 
 struct SettingsToast: Equatable {
@@ -107,6 +113,8 @@ struct SettingsToast: Equatable {
 final class SettingsModel: ObservableObject {
     @Published var pane: SettingsPane
     @Published var search = ""
+    /// Settings › History's search field.
+    @Published var historyQuery = ""
     @Published var recording = false
     @Published var toast: SettingsToast?
     /// The model whose details show (Settings › Models).
@@ -141,6 +149,7 @@ struct SettingsRootView: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject var state: AppState
     @ObservedObject var store: ModelStore
+    @ObservedObject var history: HistoryStore
 
     static let maxPaneWidth: CGFloat = 708
 
@@ -178,11 +187,19 @@ struct SettingsRootView: View {
             ScrollView { AboutPane(model: model) }
         } else {
             VStack(alignment: .leading, spacing: 0) {
-                Text(model.pane.title)
-                    .font(DS.Font.paneTitle)
-                    .foregroundStyle(DS.text)
-                    .padding(EdgeInsets(top: 20, leading: 26, bottom: 16, trailing: 26))
-                    .accessibilityAddTraits(.isHeader)
+                HStack(alignment: .center) {
+                    Text(model.pane.title)
+                        .font(DS.Font.paneTitle)
+                        .foregroundStyle(DS.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 12)
+                    if model.pane == .history, !history.entries.isEmpty {
+                        HistorySearchField(text: $model.historyQuery)
+                    }
+                }
+                .frame(maxWidth: Self.maxPaneWidth, alignment: .leading)
+                .frame(minHeight: 28)
+                .padding(EdgeInsets(top: 20, leading: 26, bottom: 16, trailing: 26))
                 ScrollView {
                     pane
                         .frame(maxWidth: Self.maxPaneWidth, alignment: .leading)
@@ -196,7 +213,7 @@ struct SettingsRootView: View {
     @ViewBuilder private var pane: some View {
         switch model.pane {
         case .general: GeneralPane(model: model, state: state)
-        case .history: HistoryPane()
+        case .history: HistoryPane(model: model, history: history)
         case .models: ModelsPane(model: model, state: state, store: store)
         case .microphone: MicrophonePane(model: model)
         case .text: TextPane()
@@ -298,6 +315,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     private let state: AppState
     private let store: ModelStore
+    private let history: HistoryStore
     private var window: NSWindow?
     private var keyMonitor: Any?
     /// A modifier pressed alone while recording; it becomes the shortcut when released with nothing else.
@@ -305,10 +323,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var observers: Set<AnyCancellable> = []
     private lazy var mainMenu = Self.makeMainMenu(target: self)
 
-    init(model: SettingsModel, state: AppState, store: ModelStore) {
+    init(model: SettingsModel, state: AppState, store: ModelStore, history: HistoryStore) {
         self.model = model
         self.state = state
         self.store = store
+        self.history = history
         super.init()
         model.$recording.dropFirst().removeDuplicates().receive(on: DispatchQueue.main)
             .sink { [weak self] on in self?.recordingChanged(on) }
@@ -360,7 +379,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         w.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         w.backgroundColor = NSColor(DS.window)
         w.delegate = self
-        let host = NSHostingView(rootView: SettingsRootView(model: model, state: state, store: store))
+        let host = NSHostingView(rootView: SettingsRootView(model: model, state: state, store: store, history: history))
         host.sizingOptions = []
         w.contentView = host
         w.contentMinSize = Self.minSize
