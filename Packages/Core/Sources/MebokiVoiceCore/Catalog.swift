@@ -44,6 +44,8 @@ public struct SpeechModel: Identifiable, Codable, Sendable, Hashable {
     /// Stable id, stored in settings and History. Never rename.
     public let id: String
     public let name: String
+    /// Short name for tight places (the island): "Parakeet v3".
+    public let shortName: String
     public let engine: EngineKind
     /// The engine's own name for the model: FluidAudio's `AsrModelVersion` case, or a WhisperKit folder in
     /// `argmaxinc/whisperkit-coreml`.
@@ -56,10 +58,11 @@ public struct SpeechModel: Identifiable, Codable, Sendable, Hashable {
     public let downloadMB: Int
     public let tagline: String
 
-    public init(id: String, name: String, engine: EngineKind, variant: String, languages: LanguageSupport,
+    public init(id: String, name: String, shortName: String? = nil, engine: EngineKind, variant: String, languages: LanguageSupport,
                 licence: String, repo: String, downloadMB: Int, tagline: String) {
         self.id = id
         self.name = name
+        self.shortName = shortName ?? name
         self.engine = engine
         self.variant = variant
         self.languages = languages
@@ -72,7 +75,7 @@ public struct SpeechModel: Identifiable, Codable, Sendable, Hashable {
 
 public enum Catalog {
     public static let parakeetV3 = SpeechModel(
-        id: "parakeet-tdt-0.6b-v3", name: "Parakeet TDT 0.6B v3", engine: .parakeet, variant: "v3",
+        id: "parakeet-tdt-0.6b-v3", name: "Parakeet TDT 0.6B v3", shortName: "Parakeet v3", engine: .parakeet, variant: "v3",
         languages: .european25, licence: "CC-BY-4.0", repo: "FluidInference/parakeet-tdt-0.6b-v3-coreml",
         downloadMB: 461, tagline: "Fast, 25 European languages")
     public static let parakeetUltra = SpeechModel(
@@ -80,7 +83,7 @@ public enum Catalog {
         languages: .european25, licence: "CC-BY-4.0", repo: "FluidInference/parakeet-ultra-coreml",
         downloadMB: 603, tagline: "Parakeet v3, retrained for accuracy")
     public static let whisperTurbo = SpeechModel(
-        id: "whisper-large-v3-turbo", name: "Whisper Large v3 Turbo", engine: .whisperKit,
+        id: "whisper-large-v3-turbo", name: "Whisper Large v3 Turbo", shortName: "Whisper Turbo", engine: .whisperKit,
         variant: "openai_whisper-large-v3-v20240930_turbo_632MB", languages: .whisper99, licence: "MIT",
         repo: "argmaxinc/whisperkit-coreml", downloadMB: 616, tagline: "99 languages, accents and noise")
     /// Every model the app offers (PLAN D5, decided 2026-12-09 from the stage-0 benchmark): Parakeet v3 by default,

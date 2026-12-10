@@ -3,13 +3,16 @@ import ApplicationServices
 import MebokiVoiceCore
 import MebokiVoiceEngines
 
-/// Stage 1: the dictation loop without UI polish (PLAN §6.2, §10). Hold the key → record → transcribe → insert
-/// into the app that was focused when the key went down. Esc cancels.
+/// The dictation loop (PLAN §6.2, §10). Hold the key → record → transcribe → insert into the app that was focused
+/// when the key went down. Esc cancels. The island (stage 2) shows each step.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let menu = NSMenu()
     private var status: StatusItem!
     private let capture = AudioCapture()
+    private let island = IslandPanel()
+    /// Shows the island a moment after key-down in Hold mode, so a slip of the key doesn't flash it.
+    private var islandTimer: Timer?
     private let keys = KeyMonitor(key: Prefs.dictationKey)
     private var gesture = KeyGesture(mode: Prefs.keyMode)
     private var engine: any SpeechEngine = Engines.make(Prefs.model)
@@ -83,6 +86,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
                 guard let self, self.engine === engine else { return }
                 self.loadState = .ready
+                if self.isWriting, case .loading = self.island.content {
+                    self.island.showWriting(model: engine.model.shortName)
+                }
                 Log.write(String(format: "model: %@ ready in %.2f s (%@)", engine.model.id,
                                  Date().timeIntervalSince(started), onDisk ? "from disk" : "downloaded"))
             } catch {
@@ -130,13 +136,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             gesture.reset()
             message = "Meboki Voice can't use the microphone. Allow it in System Settings › Privacy & Security › Microphone."
             status.state = .error
-            if AudioCapture.permission == .notDetermined { Task { _ = await AudioCapture.requestPermission() } }
+            if AudioCapture.permission == .notDetermined {
+                Task { _ = await AudioCapture.requestPermission() }
+            } else {
+                island.showMessage(IslandMessage(kind: .warning, symbol: "mic.fill", title: "Meboki Voice needs the microphone.",
+                                                 actionTitle: "Open System Settings"),
+                                   action: { Self.openSettings("com.apple.preference.security?Privacy_Microphone") },
+                                   target: NSWorkspace.shared.frontmostApplication)
+            }
             return
         }
         guard engine.isOnDisk else {
             gesture.reset()
             message = "Download a model first (menu › Download \(engine.model.name))."
             status.state = .error
+            var busy = loadState == .loading
+            if case .downloading = loadState { busy = true }
+            island.showMessage(IslandMessage(kind: .info, title: busy ? "\(engine.model.name) is downloading" : "No model yet",
+                                             detail: busy ? "try again in a moment" : nil,
+                                             actionTitle: busy ? nil : "Download \(engine.model.shortName)"),
+                               action: busy ? nil : { [weak self] in self?.loadModel() },
+                               target: NSWorkspace.shared.frontmostApplication)
             return
         }
         target = NSWorkspace.shared.frontmostApplication
@@ -147,17 +167,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self, self.recordStart == started else { return }
             self.micLiveAfter = Date().timeIntervalSince(started)
             if Prefs.sounds { NSSound(named: "Tink")?.play() }
+            // Listening shows only once the mic is live (PLAN §9: first words cut off).
+            if self.island.isVisible, self.island.content == .starting { self.island.showListening() }
         }
+        capture.onLevel = { [weak self] level in self?.island.level(level) }
         do {
             try capture.start()
         } catch {
             gesture.reset()
             message = error.localizedDescription
             status.state = .error
+            island.showMessage(IslandMessage(kind: .warning, symbol: "mic.slash.fill", title: "The microphone didn't start",
+                                             detail: error.localizedDescription), target: target)
             Log.write("record: start failed: \(error)")
             return
         }
         status.state = .listening
+        scheduleIsland(started: started)
         maxTimer?.invalidate()
         maxTimer = Timer.scheduledTimer(withTimeInterval: Prefs.maxSeconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -171,7 +197,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if loadState != .ready && loadState != .loading { loadModel() }
     }
 
+    /// Hold mode waits past the slip threshold before showing the island; Toggle shows it at once.
+    private func scheduleIsland(started: Date) {
+        islandTimer?.invalidate()
+        guard Prefs.showIsland else { return }
+        let target = self.target
+        let show = { [weak self] in
+            guard let self, self.recordStart == started else { return }
+            self.island.showStarting(target: target)
+            if self.micLiveAfter != nil { self.island.showListening() }
+        }
+        if Prefs.keyMode == .toggle {
+            show()
+        } else {
+            islandTimer = Timer.scheduledTimer(withTimeInterval: gesture.minimumHold, repeats: false) { _ in
+                MainActor.assumeIsolated { show() }
+            }
+        }
+    }
+
     private func cancel(reason: String) {
+        islandTimer?.invalidate()
+        island.hide()
         maxTimer?.invalidate()
         _ = capture.stop()
         recordStart = nil
@@ -180,6 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func stop() {
+        islandTimer?.invalidate()
         maxTimer?.invalidate()
         let keyUp = Date()
         let samples = capture.stop()
@@ -188,11 +236,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         recordStart = nil
         guard seconds >= 0.3, !AudioLevel.isNearSilent(samples) else {
             finish(message: "Didn't hear anything.")
+            showNothingHeard()
             Log.write(String(format: "record: %.2f s, nothing heard", seconds))
             return
         }
         isWriting = true
         status.state = .writing
+        if Prefs.showIsland {
+            if loadState == .ready {
+                island.showWriting(model: engine.model.shortName)
+            } else {
+                island.showLoading(model: engine.model.shortName)
+            }
+        }
         let engine = self.engine
         let target = self.target
         Task { [weak self] in
@@ -202,6 +258,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } catch {
                 self?.isWriting = false
                 self?.finish(message: "Couldn't transcribe: \(error.localizedDescription)", error: true)
+                self?.island.showMessage(IslandMessage(kind: .warning, symbol: "exclamationmark.triangle.fill",
+                                                       title: "Couldn't write that down", detail: error.localizedDescription),
+                                         duration: 6)
                 Log.write("transcribe: failed: \(error)")
             }
         }
@@ -212,6 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let text = InsertText.prepare(t.text, addSpaceAfter: Prefs.addSpaceAfter)
         guard !text.isEmpty else {
             finish(message: "Didn't hear anything.")
+            showNothingHeard()
             return
         }
         lastText = text
@@ -223,18 +283,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Inserter.copy(text)
             outcome = "focus moved"
             finish(message: "You switched apps, so the text was copied instead. Paste it with ⌘V.")
+            island.showMessage(IslandMessage(kind: .info, symbol: "doc.on.clipboard.fill", title: "Copied, not inserted",
+                                             detail: "you switched apps. Paste it with ⌘V"), duration: 5)
         } else if Inserter.insert(text, mode: Prefs.insertMode) == .secureInput {
             outcome = "secure input"
             finish(message: "A password field is active, so nothing was inserted. Menu › Copy Last Dictation has it.")
+            island.showMessage(IslandMessage(kind: .warning, symbol: "lock.fill", title: "A password field is active",
+                                             detail: "nothing was inserted"), duration: 5)
         } else {
             outcome = "inserted (\(Prefs.insertMode.rawValue))"
-            finish(message: String(format: "Inserted %d word%@ in %.2f s.", words, words == 1 ? "" : "s",
-                                   Date().timeIntervalSince(keyUp)))
+            let took = Date().timeIntervalSince(keyUp)
+            finish(message: String(format: "Inserted %d word%@ in %.2f s.", words, words == 1 ? "" : "s", took))
+            if Prefs.showIsland { island.showInserted(words: words, seconds: took) } else { island.hide(animated: false) }
         }
         Log.write(String(format: "dictation: %.1f s audio, mic live after %@, transcribe %.3f s, key-up → %@ %.3f s, %d words, app %@",
                          t.audioSeconds, micDelay.map { String(format: "%.3f s", $0) } ?? "?",
                          t.processingSeconds, outcome, Date().timeIntervalSince(keyUp), words,
                          target?.bundleIdentifier ?? "?"))
+    }
+
+    private func showNothingHeard() {
+        island.showMessage(IslandMessage(kind: .info, title: "Didn't hear anything", detail: "check the microphone"),
+                           duration: 3)
+    }
+
+    static func openSettings(_ anchor: String) {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:" + anchor)!)
     }
 
     private func finish(message: String, error: Bool = false) {
@@ -351,6 +425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         insertItem.submenu = insertMenu
         menu.addItem(insertItem)
         menu.addItem(action("Sounds", { Prefs.sounds.toggle() }, checked: Prefs.sounds))
+        menu.addItem(action("Show the Island", { Prefs.showIsland.toggle() }, checked: Prefs.showIsland))
 
         menu.addItem(.separator())
         menu.addItem(action("Show Models Folder", {

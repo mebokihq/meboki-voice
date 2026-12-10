@@ -53,6 +53,11 @@ enum Prefs {
         get { d.object(forKey: "sounds") as? Bool ?? true }
         set { d.set(newValue, forKey: "sounds") }
     }
+    /// The island under the menu bar while dictating. Problems (no microphone, no model) show even when off.
+    static var showIsland: Bool {
+        get { d.object(forKey: "showIsland") as? Bool ?? true }
+        set { d.set(newValue, forKey: "showIsland") }
+    }
     static var model: SpeechModel {
         get { d.string(forKey: "modelID").flatMap(Catalog.model(id:)) ?? Catalog.recommended }
         set { d.set(newValue.id, forKey: "modelID") }

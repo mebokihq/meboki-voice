@@ -29,12 +29,13 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
 ## Layout
 
 - `Packages/Core/Sources/MebokiVoiceCore`: `Catalog` (models), `SpeechEngine` protocol, `KeyGesture` (hold /
-  toggle / Esc / shortcut detection), `InsertText`, `WordErrorRate`, `AudioLevel`.
+  toggle / Esc / shortcut detection), `InsertText`, `WordErrorRate`, `AudioLevel`, `LevelMeter` (island wave, `DictationWords`).
 - `Packages/Engines/Sources/MebokiVoiceEngines`: `ParakeetEngine` (FluidAudio), `WhisperKitEngine`,
   `AudioFileReader`, `MemoryFootprint`, `Engines.make`.
 - `App/Sources/MebokiVoice`: `AppDelegate` (the dictation loop and the stage-1 menu), `Audio/AudioCapture`
   (AVAudioEngine → 16 kHz mono), `Keys/KeyMonitor` (CGEventTap: modifier-only keys, Esc while recording),
-  `Insert/Inserter` (paste with clipboard restore, or typing), `MenuBar/StatusItem`, `Prefs`, `Log`.
+  `Insert/Inserter` (paste with clipboard restore, or typing), `Island/` (`IslandPanel`, `IslandView`, `IslandStyle`,
+  `IslandDemo`: `MebokiVoice --island-demo [state]` previews the states), `MenuBar/StatusItem`, `Prefs`, `Log`.
 - `eval/`: `bench/` (`voice-bench`), `testset/fetch.py`, `report.py`, `results/`.
 
 ## Workflow
