@@ -1,15 +1,20 @@
 import AppKit
 import CoreGraphics
+import MebokiVoiceCore
 
 /// Watches the dictation key system-wide with a CGEventTap (PLAN §6.1): modifier-only keys such as fn arrive as
-/// flagsChanged events, which Carbon hotkeys can't see. The tap also swallows Esc while a dictation runs, so it
-/// cancels the dictation without reaching the app being typed in. Every other event passes through untouched.
+/// flagsChanged events, which Carbon hotkeys can't see. A combo shortcut (⌃⌥Space, F5) is matched on keyDown and
+/// its keyDown, repeats and keyUp are swallowed, so the app being typed in never sees them. The tap also swallows
+/// Esc while a dictation runs, so it cancels the dictation without reaching that app. Every other event passes
+/// through untouched.
 ///
 /// Needs Accessibility (an active tap); `start()` returns false until it's granted.
 final class KeyMonitor {
     enum Event { case keyDown, keyUp, otherKey, escape }
 
-    var key: DictationKey
+    var shortcut: DictationShortcut { didSet { keyIsDown = false } }
+    /// While true (Settings records a new shortcut) the dictation key does nothing.
+    var isPaused = false { didSet { keyIsDown = false } }
     /// Called on the main thread. Return true from an `.escape` to swallow the key.
     var onEvent: ((Event) -> Bool)?
 
@@ -17,7 +22,7 @@ final class KeyMonitor {
     private var source: CFRunLoopSource?
     private var keyIsDown = false
 
-    init(key: DictationKey) { self.key = key }
+    init(shortcut: DictationShortcut) { self.shortcut = shortcut }
 
     var isRunning: Bool { tap.map { CGEvent.tapIsEnabled(tap: $0) } ?? false }
 
@@ -58,22 +63,38 @@ final class KeyMonitor {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return Unmanaged.passUnretained(event)
         case .flagsChanged:
-            let code = event.getIntegerValueField(.keyboardEventKeycode)
-            if code == key.keyCode {
-                let down = isDown(event.flags)
+            let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+            if !isPaused, case .modifier(let m) = shortcut, code == m.keyCode {
+                let down = isDown(m, event.flags)
                 if down != keyIsDown {
                     keyIsDown = down
                     _ = onEvent?(down ? .keyDown : .keyUp)
                 }
-            } else if keyIsDown {
+            } else if keyIsDown, case .modifier = shortcut {
                 _ = onEvent?(.otherKey)
             }
         case .keyDown:
-            let code = event.getIntegerValueField(.keyboardEventKeycode)
+            let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+            let repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+            if !isPaused, case .combo(let comboCode, _, _) = shortcut, code == comboCode {
+                if keyIsDown { return nil }  // auto-repeat of the held combo
+                if shortcut.matchesKeyDown(keyCode: code, modifiers: Self.modifiers(event.flags)) {
+                    keyIsDown = true
+                    _ = onEvent?(.keyDown)
+                    return nil
+                }
+            }
             if code == 53 {  // Esc
                 if onEvent?(.escape) == true { return nil }
-            } else if keyIsDown, event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+            } else if keyIsDown, !repeated {
                 _ = onEvent?(.otherKey)
+            }
+        case .keyUp:
+            let code = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+            if case .combo(let comboCode, _, _) = shortcut, code == comboCode, keyIsDown {
+                keyIsDown = false
+                _ = onEvent?(.keyUp)
+                return nil
             }
         default:
             break
@@ -81,13 +102,22 @@ final class KeyMonitor {
         return Unmanaged.passUnretained(event)
     }
 
-    private func isDown(_ flags: CGEventFlags) -> Bool {
+    private func isDown(_ key: ModifierKey, _ flags: CGEventFlags) -> Bool {
         switch key {
         case .fn: return flags.contains(.maskSecondaryFn)
         case .rightCommand: return flags.contains(.maskCommand)
         case .rightOption: return flags.contains(.maskAlternate)
         case .rightControl: return flags.contains(.maskControl)
         }
+    }
+
+    static func modifiers(_ flags: CGEventFlags) -> ShortcutModifiers {
+        var m: ShortcutModifiers = []
+        if flags.contains(.maskControl) { m.insert(.control) }
+        if flags.contains(.maskAlternate) { m.insert(.option) }
+        if flags.contains(.maskShift) { m.insert(.shift) }
+        if flags.contains(.maskCommand) { m.insert(.command) }
+        return m
     }
 
     /// What "Press 🌐 key to" is set to (System Settings › Keyboard): 0 Do Nothing, 1 Change Input Source,

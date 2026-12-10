@@ -36,8 +36,9 @@ public actor ParakeetEngine: SpeechEngine {
             .appendingPathComponent(AsrModels.defaultCacheDirectory(for: version).lastPathComponent, isDirectory: true)
     }
 
+    /// The pinned files are all here (downloaded by the app's ModelStore), or FluidAudio's own download is.
     public nonisolated var isOnDisk: Bool {
-        AsrModels.modelsExist(at: directory, version: version)
+        model.isInstalled(in: modelsRoot) || AsrModels.modelsExist(at: directory, version: version)
     }
 
     public func load(progress: LoadProgress?) async throws {
@@ -46,7 +47,11 @@ public actor ParakeetEngine: SpeechEngine {
             { p in report(p.fractionCompleted, "\(p.phase)") }
         }
         do {
-            let models = try await AsrModels.downloadAndLoad(to: directory, version: version, progressHandler: handler)
+            // Pinned files on disk: load them as they are, with no network. Otherwise (voice-bench on a fresh
+            // Mac) FluidAudio downloads the repo itself.
+            let models = model.isInstalled(in: modelsRoot)
+                ? try AsrModels.loadLocal(from: directory, version: version)
+                : try await AsrModels.downloadAndLoad(to: directory, version: version, progressHandler: handler)
             let m = AsrManager(config: .default)
             try await m.loadModels(models)
             manager = m

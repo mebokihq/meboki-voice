@@ -1,75 +1,100 @@
 import Foundation
 import MebokiVoiceCore
 
-/// The key used to dictate. Modifier-only keys are watched with an event tap (Keys/KeyMonitor.swift).
-enum DictationKey: String, CaseIterable {
-    case fn, rightCommand, rightOption, rightControl
-
-    /// `kVK_*` of the key's flagsChanged event.
-    var keyCode: Int64 {
-        switch self {
-        case .fn: return 63
-        case .rightCommand: return 54
-        case .rightOption: return 61
-        case .rightControl: return 62
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .fn: return "fn (Globe)"
-        case .rightCommand: return "Right ⌘"
-        case .rightOption: return "Right ⌥"
-        case .rightControl: return "Right ⌃"
-        }
-    }
-}
-
 enum InsertMode: String, CaseIterable {
     case paste, type
 }
 
-/// Settings stored in UserDefaults (the Settings window comes in stage 3).
+/// Settings stored in UserDefaults (design_code.md §8). Settings views bind to the same keys with `@AppStorage`
+/// (`Prefs.Key`); the app reads them here when it needs them, and `AppDelegate` follows changes through
+/// `UserDefaults.didChangeNotification`.
 enum Prefs {
+    enum Key {
+        static let shortcut = "dictationShortcut"
+        static let legacyKey = "dictationKey"
+        static let keyMode = "keyMode"
+        static let language = "language"
+        static let insertMode = "insertMode"
+        static let restoreClipboard = "restoreClipboard"
+        static let addSpaceAfter = "addSpaceAfter"
+        static let showInMenuBar = "showInMenuBar"
+        static let sounds = "sounds"
+        static let showIsland = "showIsland"
+        static let model = "modelID"
+        static let idleUnloadMinutes = "idleUnloadMinutes"
+        static let inputDevice = "inputDeviceUID"
+        static let stopAfterSilence = "stopAfterSilence"
+        static let maxSeconds = "maxSeconds"
+        static let log = "debugLog"
+        static let settingsWindowSize = "settingsWindowSize"
+        static let lastSettingsPane = "lastSettingsPane"
+    }
+
     private static var d: UserDefaults { .standard }
 
-    static var dictationKey: DictationKey {
-        get { d.string(forKey: "dictationKey").flatMap(DictationKey.init) ?? .fn }
-        set { d.set(newValue.rawValue, forKey: "dictationKey") }
+    /// Defaults for every key, registered at launch so `@AppStorage` and these getters agree.
+    static func register() {
+        d.register(defaults: [
+            Key.keyMode: KeyMode.hold.rawValue,
+            Key.insertMode: InsertMode.paste.rawValue,
+            Key.restoreClipboard: true,
+            Key.addSpaceAfter: true,
+            Key.showInMenuBar: true,
+            Key.sounds: true,
+            Key.showIsland: true,
+            Key.model: Catalog.recommended.id,
+            Key.idleUnloadMinutes: 15,
+            Key.stopAfterSilence: 0.0,
+            Key.maxSeconds: 300.0,
+        ])
+        // Stage 1 stored a modifier name under `dictationKey`.
+        if d.data(forKey: Key.shortcut) == nil, let old = d.string(forKey: Key.legacyKey) {
+            let map: [String: ModifierKey] = ["fn": .fn, "rightCommand": .rightCommand, "rightOption": .rightOption,
+                                              "rightControl": .rightControl]
+            if let m = map[old] { shortcut = .modifier(m) }
+            d.removeObject(forKey: Key.legacyKey)
+        }
+    }
+
+    static var shortcut: DictationShortcut {
+        get { DictationShortcut.decode(d.data(forKey: Key.shortcut)) ?? .default }
+        set { d.set(newValue.encoded(), forKey: Key.shortcut) }
     }
     static var keyMode: KeyMode {
-        get { d.string(forKey: "keyMode").flatMap(KeyMode.init) ?? .hold }
-        set { d.set(newValue.rawValue, forKey: "keyMode") }
+        get { d.string(forKey: Key.keyMode).flatMap(KeyMode.init) ?? .hold }
+        set { d.set(newValue.rawValue, forKey: Key.keyMode) }
     }
     static var insertMode: InsertMode {
-        get { d.string(forKey: "insertMode").flatMap(InsertMode.init) ?? .paste }
-        set { d.set(newValue.rawValue, forKey: "insertMode") }
+        get { d.string(forKey: Key.insertMode).flatMap(InsertMode.init) ?? .paste }
+        set { d.set(newValue.rawValue, forKey: Key.insertMode) }
     }
-    static var addSpaceAfter: Bool {
-        get { d.object(forKey: "addSpaceAfter") as? Bool ?? true }
-        set { d.set(newValue, forKey: "addSpaceAfter") }
+    static var restoreClipboard: Bool { d.bool(forKey: Key.restoreClipboard) }
+    static var addSpaceAfter: Bool { d.bool(forKey: Key.addSpaceAfter) }
+    static var showInMenuBar: Bool {
+        get { d.bool(forKey: Key.showInMenuBar) }
+        set { d.set(newValue, forKey: Key.showInMenuBar) }
     }
-    static var sounds: Bool {
-        get { d.object(forKey: "sounds") as? Bool ?? true }
-        set { d.set(newValue, forKey: "sounds") }
-    }
+    static var sounds: Bool { d.bool(forKey: Key.sounds) }
     /// The island under the menu bar while dictating. Problems (no microphone, no model) show even when off.
-    static var showIsland: Bool {
-        get { d.object(forKey: "showIsland") as? Bool ?? true }
-        set { d.set(newValue, forKey: "showIsland") }
-    }
+    static var showIsland: Bool { d.bool(forKey: Key.showIsland) }
     static var model: SpeechModel {
-        get { d.string(forKey: "modelID").flatMap(Catalog.model(id:)) ?? Catalog.recommended }
-        set { d.set(newValue.id, forKey: "modelID") }
+        get { d.string(forKey: Key.model).flatMap(Catalog.model(id:)) ?? Catalog.recommended }
+        set { d.set(newValue.id, forKey: Key.model) }
     }
-    /// ISO 639-1 code, or nil for Auto.
+    /// ISO 639-1 code, or nil for Auto (stored as "" by the Settings picker).
     static var language: String? {
-        get { d.string(forKey: "language") }
-        set { d.set(newValue, forKey: "language") }
+        get { d.string(forKey: Key.language).flatMap { $0.isEmpty ? nil : $0 } }
+        set { d.set(newValue ?? "", forKey: Key.language) }
     }
+    /// Minutes of no dictation before the model is unloaded; 0 = never.
+    static var idleUnloadMinutes: Int { d.integer(forKey: Key.idleUnloadMinutes) }
+    /// The input device's Core Audio UID, or nil for the system default.
+    static var inputDeviceUID: String? {
+        get { d.string(forKey: Key.inputDevice) }
+        set { d.set(newValue, forKey: Key.inputDevice) }
+    }
+    /// Toggle mode: seconds of silence after speech that end a dictation; 0 = off.
+    static var stopAfterSilence: TimeInterval { d.double(forKey: Key.stopAfterSilence) }
     /// Longest dictation in seconds; recording stops by itself after it.
-    static var maxSeconds: TimeInterval {
-        get { d.object(forKey: "maxSeconds") as? Double ?? 300 }
-        set { d.set(newValue, forKey: "maxSeconds") }
-    }
+    static var maxSeconds: TimeInterval { d.double(forKey: Key.maxSeconds) }
 }

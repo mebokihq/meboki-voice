@@ -10,6 +10,15 @@ MainActor.assumeIsolated {
         app.run()
         return
     }
+    #if DEBUG
+    if CommandLine.arguments.contains("--settings-demo") || CommandLine.arguments.contains("--popover-demo") {
+        Prefs.register()
+        let demo = UIDemo()
+        demo.run()
+        app.run()
+        return
+    }
+    #endif
     SingleInstance.takeOver()
     let delegate = AppDelegate()
     app.delegate = delegate

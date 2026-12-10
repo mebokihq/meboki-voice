@@ -29,6 +29,7 @@ public actor WhisperKitEngine: SpeechEngine {
     }
 
     public nonisolated var isOnDisk: Bool {
+        if model.isInstalled(in: modelsRoot) { return true }
         let fm = FileManager.default
         return ["AudioEncoder.mlmodelc", "TextDecoder.mlmodelc", "MelSpectrogram.mlmodelc"].allSatisfy {
             fm.fileExists(atPath: folder.appendingPathComponent($0).path)
@@ -38,13 +39,15 @@ public actor WhisperKitEngine: SpeechEngine {
     public func load(progress: LoadProgress?) async throws {
         if pipe != nil { return }
         do {
-            let folder = try await WhisperKit.download(
-                variant: model.variant, downloadBase: downloadBase, from: model.repo,
-                progressCallback: { p in progress?(p.fractionCompleted, "Downloading") })
+            // Pinned files on disk (the app's ModelStore): no network. Otherwise WhisperKit downloads them.
+            let folder = model.isInstalled(in: modelsRoot) ? self.folder
+                : try await WhisperKit.download(
+                    variant: model.variant, downloadBase: downloadBase, from: model.repo,
+                    progressCallback: { p in progress?(p.fractionCompleted, "Downloading") })
             progress?(1, "Loading")
             let config = WhisperKitConfig(
                 model: model.variant, downloadBase: downloadBase, modelRepo: model.repo,
-                modelFolder: folder.path, verbose: false, logLevel: .error, prewarm: true, load: true,
+                modelFolder: folder.path, tokenizerFolder: downloadBase, verbose: false, logLevel: .error, prewarm: true, load: true,
                 download: false)
             pipe = try await WhisperKit(config)
         } catch {

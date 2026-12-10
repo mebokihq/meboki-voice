@@ -43,6 +43,7 @@ enum Inserter {
         let ours = pb.changeCount
         postKey(9, flags: .maskCommand)  // kVK_ANSI_V
         DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) {
+            guard Prefs.restoreClipboard else { return }  // Settings › General › Restore clipboard off: keep the text
             guard pb.changeCount == ours else { return }  // someone copied something since: keep theirs
             restore(saved, to: pb)
         }

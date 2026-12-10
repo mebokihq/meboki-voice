@@ -1,7 +1,8 @@
+import AudioToolbox
 import AVFoundation
 import MebokiVoiceCore
 
-/// Records the default input device as 16 kHz mono Float32 while a dictation runs (PLAN §6.2). The engine is
+/// Records the chosen input device (Settings › Microphone; the system default unless one is picked) as 16 kHz mono Float32 while a dictation runs (PLAN §6.2). The engine is
 /// made at `start` and torn down at `stop`, so an idle app never holds the microphone (no orange dot, no
 /// AirPods headset switch while not dictating).
 final class AudioCapture {
@@ -30,16 +31,26 @@ final class AudioCapture {
                                        channels: 1, interleaved: false)!
 
     var isRunning: Bool { engine?.isRunning == true }
+    /// Seconds of audio per `onLevel` call (one tap block at the device's rate).
+    private(set) var blockSeconds: TimeInterval = 1024 / 48_000
 
-    func start() throws {
+    /// - Parameter device: the input to record from; nil for the system default.
+    func start(device: AudioDeviceID? = nil) throws {
         _ = stop()
         let engine = AVAudioEngine()
         let input = engine.inputNode
+        if var id = device, let unit = input.audioUnit {
+            // Before the format is read: the device decides it.
+            let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                                              &id, UInt32(MemoryLayout<AudioDeviceID>.size))
+            if status != noErr { Log.write("record: couldn't pick input device \(id) (\(status)); using the default") }
+        }
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw CaptureError.noInput }
         guard let converter = AVAudioConverter(from: format, to: target) else { throw CaptureError.converter }
         lock.lock(); samples = []; samples.reserveCapacity(Int(speechSampleRate) * 30); gotFirst = false; lock.unlock()
 
+        blockSeconds = 1024 / format.sampleRate
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             self?.append(buffer, converter: converter)
         }

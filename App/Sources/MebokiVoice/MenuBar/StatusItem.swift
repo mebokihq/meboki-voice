@@ -1,38 +1,96 @@
+// Click handling adapted from mebokihq/meboki (App/Sources/Meboki/MenuBar/StatusItem.swift): the popover on left
+// mouse-down, the menu on right mouse-up through the item's own menu path (no app activation).
 import AppKit
 
-/// The menu-bar item: icon states and a plain menu (the popover comes in stage 3). While listening the mic is
-/// filled and carries a coral dot (canvas › Island menu bar).
+/// The menu-bar item (design_code.md §2): icon states, left-click popover, right-click menu. While listening the
+/// mic is filled and carries a coral dot (canvas › Island menu bar).
 @MainActor
-final class StatusItem {
+final class StatusItem: NSObject {
     enum State: Equatable {
         case idle, loading, listening, writing, error
     }
 
+    var onLeftClick: (() -> Void)?
+    /// Right before the right-click menu opens (rebuild it, close the popover).
+    var onMenuWillOpen: (() -> Void)?
+    let menu: NSMenu
+
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let dot = NSView(frame: NSRect(x: 0, y: 0, width: 6, height: 6))
+    private let dot = NSView(frame: NSRect(x: 0, y: 0, width: 9, height: 9))
+    private let fill = CALayer()
+    private var appearanceObservation: NSKeyValueObservation?
 
     var state: State = .idle { didSet { if state != oldValue { update() } } }
+    var isOpen = false { didSet { if isOpen != oldValue { updateHighlight() } } }
+
+    var isVisible: Bool {
+        get { item.isVisible }
+        set { item.isVisible = newValue }
+    }
 
     init(menu: NSMenu) {
-        item.menu = menu
-        item.button?.setAccessibilityLabel("Meboki Voice")
+        self.menu = menu
+        super.init()
+        guard let button = item.button else { return }
+        button.target = self
+        button.action = #selector(clicked)
+        button.sendAction(on: [.leftMouseDown, .rightMouseUp])
+        button.setAccessibilityHelp("Click for dictation controls. Right-click for the menu.")
+        // A 6 pt brand dot with a 1.5 pt ring in the menu-bar text color.
         dot.wantsLayer = true
-        dot.layer?.cornerRadius = 3
-        dot.layer?.backgroundColor = NSColor(srgbRed: 1, green: 0x3D / 255, blue: 0x6E / 255, alpha: 1).cgColor
+        dot.layer?.cornerRadius = 4.5
+        fill.frame = CGRect(x: 1.5, y: 1.5, width: 6, height: 6)
+        fill.cornerRadius = 3
+        fill.backgroundColor = NSColor(srgbRed: 1, green: 0x3D / 255, blue: 0x6E / 255, alpha: 1).cgColor
+        dot.layer?.addSublayer(fill)
         dot.isHidden = true
-        if let button = item.button {
-            button.addSubview(dot)
-            dot.translatesAutoresizingMaskIntoConstraints = false
-            NSLayoutConstraint.activate([
-                dot.widthAnchor.constraint(equalToConstant: 6), dot.heightAnchor.constraint(equalToConstant: 6),
-                dot.centerXAnchor.constraint(equalTo: button.centerXAnchor, constant: 6),
-                dot.topAnchor.constraint(equalTo: button.topAnchor, constant: 3),
-            ])
+        button.addSubview(dot)
+        appearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.update() } }
         }
         update()
     }
 
+    var screenFrame: CGRect? {
+        guard let button = item.button, let window = button.window else { return nil }
+        return window.convertToScreen(button.convert(button.bounds, to: nil))
+    }
+
+    var screen: NSScreen? { item.button?.window?.screen }
+
+    @objc private func clicked() {
+        let event = NSApp.currentEvent
+        let right = event?.type == .rightMouseUp
+            || (event?.type == .leftMouseDown && event?.modifierFlags.contains(.control) == true)
+        if right {
+            showMenu()
+        } else {
+            onLeftClick?()
+            updateHighlight()
+        }
+    }
+
+    func showMenu() {
+        guard let button = item.button else { return }
+        onMenuWillOpen?()
+        item.menu = menu
+        button.performClick(nil)
+        item.menu = nil
+        updateHighlight()
+    }
+
+    private func updateHighlight() {
+        item.button?.highlight(isOpen)
+        RunLoop.main.perform(inModes: [.default]) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.item.button?.highlight(self.isOpen)
+            }
+        }
+    }
+
     private func update() {
+        guard let button = item.button else { return }
         let symbol: String
         switch state {
         case .idle: symbol = "mic"
@@ -43,9 +101,13 @@ final class StatusItem {
         }
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Meboki Voice")
         image?.isTemplate = true
-        item.button?.image = image
-        item.button?.contentTintColor = nil
+        button.image = image
         dot.isHidden = state != .listening
+        let b = button.bounds
+        dot.frame = CGRect(x: b.midX + 6 - 4.5, y: button.isFlipped ? 1.5 : b.maxY - 1.5 - 9, width: 9, height: 9)
+        button.effectiveAppearance.performAsCurrentDrawingAppearance {
+            dot.layer?.backgroundColor = NSColor.labelColor.cgColor
+        }
         let label: String
         switch state {
         case .idle: label = "Meboki Voice"
@@ -54,6 +116,6 @@ final class StatusItem {
         case .writing: label = "Meboki Voice, writing it down"
         case .error: label = "Meboki Voice, needs attention"
         }
-        item.button?.setAccessibilityLabel(label)
+        button.setAccessibilityLabel(label)
     }
 }

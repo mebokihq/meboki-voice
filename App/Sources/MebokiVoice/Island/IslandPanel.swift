@@ -113,7 +113,7 @@ final class IslandPanel {
             self.live.shown = false
             self.content = nil
         }
-        guard animated, !IslandStyle.reduceMotion else { finish(); return }
+        guard animated, !DS.Motion.reduceMotion else { finish(); return }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.2
             panel.animator().alphaValue = 0
@@ -148,7 +148,7 @@ final class IslandPanel {
             panel.orderFrontRegardless()
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.panel.isVisible, !self.live.shown else { return }
-                withAnimation(IslandStyle.appear) { self.live.shown = true }
+                withAnimation(DS.Motion.islandIn) { self.live.shown = true }
             }
         }
         announce(c)
@@ -158,7 +158,7 @@ final class IslandPanel {
     private func place() {
         let s = screen ?? NSScreen.main
         let f = panel.frame
-        let i = IslandStyle.inset
+        let i = DS.Island.inset
         let top = s.map(Self.anchor(on:)) ?? CGPoint(x: 720, y: 860)
         var x = top.x - f.width / 2
         if let v = s?.visibleFrame { x = max(v.minX - i.leading + 12, min(x, v.maxX + i.trailing - 12 - f.width)) }
@@ -181,31 +181,12 @@ final class IslandPanel {
 
     /// The screen holding the target app's focused window (Accessibility), else the one with the pointer.
     static func screen(for app: NSRunningApplication?) -> NSScreen? {
-        if let app, let frame = focusedWindowFrame(pid: app.processIdentifier) {
+        if let app, let frame = AX.focusedWindowFrame(pid: app.processIdentifier) {
             let mid = CGPoint(x: frame.midX, y: frame.midY)
             if let s = NSScreen.screens.first(where: { $0.frame.contains(mid) }) { return s }
         }
         let p = NSEvent.mouseLocation
         return NSScreen.screens.first { $0.frame.contains(p) } ?? NSScreen.main
-    }
-
-    /// The focused window's frame in Cocoa coordinates (bottom-left origin).
-    private static func focusedWindowFrame(pid: pid_t) -> CGRect? {
-        let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 0.1)
-        var window: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &window) == .success,
-              let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
-        let w = window as! AXUIElement
-        var posRef: CFTypeRef?, sizeRef: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(w, kAXPositionAttribute as CFString, &posRef) == .success,
-              AXUIElementCopyAttributeValue(w, kAXSizeAttribute as CFString, &sizeRef) == .success,
-              let posRef, let sizeRef else { return nil }
-        var pos = CGPoint.zero, size = CGSize.zero
-        AXValueGetValue(posRef as! AXValue, .cgPoint, &pos)
-        AXValueGetValue(sizeRef as! AXValue, .cgSize, &size)
-        let primary = NSScreen.screens.first?.frame.height ?? 0
-        return CGRect(x: pos.x, y: primary - pos.y - size.height, width: size.width, height: size.height)
     }
 
     private func autoHide(after duration: TimeInterval) {

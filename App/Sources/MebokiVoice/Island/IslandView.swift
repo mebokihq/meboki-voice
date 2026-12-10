@@ -47,9 +47,9 @@ struct IslandRoot: View {
     var body: some View {
         IslandView(content: content, live: live, action: action)
             .opacity(live.shown ? 1 : 0)
-            .scaleEffect(x: live.shown || IslandStyle.reduceMotion ? 1 : 0.6,
-                         y: live.shown || IslandStyle.reduceMotion ? 1 : 0.5, anchor: .top)
-            .padding(IslandStyle.inset)
+            .scaleEffect(x: live.shown || DS.Motion.reduceMotion ? 1 : 0.6,
+                         y: live.shown || DS.Motion.reduceMotion ? 1 : 0.5, anchor: .top)
+            .padding(DS.Island.inset)
     }
 }
 
@@ -62,12 +62,12 @@ struct IslandView: View {
     var body: some View {
         row
             .font(.system(size: 15))
-            .foregroundStyle(IslandStyle.text)
+            .foregroundStyle(DS.hudText)
             .frame(minHeight: 48)
-            .frame(minWidth: IslandStyle.minWidth, maxWidth: IslandStyle.maxWidth)
+            .frame(minWidth: DS.Island.minWidth, maxWidth: DS.Island.maxWidth)
             .fixedSize()
             .background(IslandBackground())
-            .clipShape(RoundedRectangle(cornerRadius: IslandStyle.radius, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.island, style: .continuous))
             .environment(\.colorScheme, .dark)
     }
 
@@ -77,9 +77,9 @@ struct IslandView: View {
             let on = content == .listening
             HStack(spacing: 12) {
                 Circle()
-                    .fill(on ? IslandStyle.brand : IslandStyle.secondary)
+                    .fill(on ? DS.Island.brand : DS.hudSecondary)
                     .frame(width: 9, height: 9)
-                    .shadow(color: on ? IslandStyle.brand : .clear, radius: 5)
+                    .shadow(color: on ? DS.Island.brand : .clear, radius: 5)
                 Wave(heights: on ? live.heights : LevelMeter().heights(), active: on)
                 Text(on ? "Listening" : "Starting the microphone…").fontWeight(.semibold)
                 Spacer(minLength: 10)
@@ -87,7 +87,7 @@ struct IslandView: View {
                     Text(DictationWords.clock(live.elapsed))
                         .font(.system(size: 12))
                         .monospacedDigit()
-                        .foregroundStyle(IslandStyle.secondary)
+                        .foregroundStyle(DS.hudSecondary)
                 }
                 IslandKbd(label: "Esc")
             }
@@ -100,18 +100,18 @@ struct IslandView: View {
             busyRow(title: "Writing it down", detail: "\(model) · on this Mac")
         case .inserted(let words, let seconds):
             HStack(spacing: 12) {
-                StatusCircle(fill: IslandStyle.ok, symbol: "checkmark")
+                IslandStatusCircle(fill: DS.Island.ok, symbol: "checkmark")
                 (Text(DictationWords.inserted(words)).fontWeight(.semibold)
-                    + Text(" · " + DictationWords.elapsed(seconds)).foregroundColor(IslandStyle.secondary))
+                    + Text(" · " + DictationWords.elapsed(seconds)).foregroundColor(DS.hudSecondary))
                     .lineLimit(1)
                 Spacer(minLength: 10)
-                Text("⌘Z undoes").font(.system(size: 12.5)).foregroundStyle(IslandStyle.secondary)
+                Text("⌘Z undoes").font(.system(size: 12.5)).foregroundStyle(DS.hudSecondary)
             }
             .padding(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
             .accessibilityElement(children: .combine)
         case .message(let m):
             HStack(spacing: 12) {
-                StatusCircle(fill: m.kind == .success ? IslandStyle.ok : m.kind == .warning ? IslandStyle.warning : IslandStyle.info,
+                IslandStatusCircle(fill: m.kind == .success ? DS.Island.ok : m.kind == .warning ? DS.Island.warning : DS.Island.info,
                              symbol: m.symbol)
                 messageText(m)
                     .lineLimit(2)
@@ -127,7 +127,7 @@ struct IslandView: View {
                             .fixedSize()
                             .padding(.vertical, 5)
                             .padding(.horizontal, 11)
-                            .background(Capsule().fill(IslandStyle.pill))
+                            .background(Capsule().fill(DS.Island.pill))
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
@@ -143,7 +143,7 @@ struct IslandView: View {
             Spinner()
             Text(title).fontWeight(.semibold)
             Spacer(minLength: 10)
-            Text(detail).font(.system(size: 12.5)).foregroundStyle(IslandStyle.secondary).lineLimit(1)
+            Text(detail).font(.system(size: 12.5)).foregroundStyle(DS.hudSecondary).lineLimit(1)
         }
         .padding(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16))
         .accessibilityElement(children: .combine)
@@ -152,7 +152,7 @@ struct IslandView: View {
     private func messageText(_ m: IslandMessage) -> Text {
         var t = Text(m.title).fontWeight(.semibold)
         if let detail = m.detail {
-            t = t + Text(" · " + detail).foregroundColor(IslandStyle.secondary)
+            t = t + Text(" · " + detail).foregroundColor(DS.hudSecondary)
         }
         return t
     }
@@ -167,12 +167,12 @@ private struct Wave: View {
         HStack(spacing: 2) {
             ForEach(Array(heights.enumerated()), id: \.offset) { _, h in
                 RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(active ? AnyShapeStyle(IslandStyle.wave) : AnyShapeStyle(IslandStyle.secondary.opacity(0.5)))
+                    .fill(active ? AnyShapeStyle(DS.Island.wave) : AnyShapeStyle(DS.hudSecondary.opacity(0.5)))
                     .frame(width: 3, height: h)
             }
         }
         .frame(height: 22)
-        .animation(IslandStyle.reduceMotion ? nil : .linear(duration: 0.05), value: heights)
+        .animation(DS.Motion.reduceMotion ? nil : .linear(duration: 0.05), value: heights)
         .accessibilityHidden(true)
     }
 }
@@ -183,9 +183,9 @@ private struct Spinner: View {
         TimelineView(.animation) { ctx in
             let turn = ctx.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.7) / 0.7
             ZStack {
-                Circle().stroke(IslandStyle.brand.opacity(0.25), lineWidth: 2)
+                Circle().stroke(DS.Island.brand.opacity(0.25), lineWidth: 2)
                 Circle().trim(from: 0, to: 0.25)
-                    .stroke(IslandStyle.brand, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .stroke(DS.Island.brand, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(turn * 360 - 90))
             }
             .frame(width: 14, height: 14)
@@ -196,7 +196,7 @@ private struct Spinner: View {
 }
 
 /// 22 pt circle with a white glyph (an "i" when `symbol` is nil), as Meboki's `StatusCircle`.
-private struct StatusCircle: View {
+private struct IslandStatusCircle: View {
     let fill: Color
     let symbol: String?
 
