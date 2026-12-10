@@ -11,7 +11,8 @@ MainActor.assumeIsolated {
         return
     }
     #if DEBUG
-    if CommandLine.arguments.contains("--settings-demo") || CommandLine.arguments.contains("--popover-demo") {
+    if CommandLine.arguments.contains("--settings-demo") || CommandLine.arguments.contains("--popover-demo")
+        || CommandLine.arguments.contains("--onboarding-demo") {
         Prefs.register()
         let demo = UIDemo()
         demo.run()

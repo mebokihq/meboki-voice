@@ -92,6 +92,8 @@ struct SettingsActions {
     var shortcutChanged: (DictationShortcut) -> Void = { _ in }
     /// Settings › Microphone › Test: start (true) or stop (false) the level test.
     var micTest: (Bool) -> Void = { _ in }
+    /// Settings › About › Welcome Guide.
+    var showWelcome: () -> Void = {}
 }
 
 struct SettingsToast: Equatable {
@@ -417,7 +419,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model.search = ""
         if model.micTesting { model.actions.micTest(false) }
         if NSApp.mainMenu === mainMenu { NSApp.mainMenu = nil }
-        NSApp.setActivationPolicy(.accessory)
+        AppMenus.windowClosed(window)
         onClose?()
     }
 

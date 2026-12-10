@@ -203,7 +203,7 @@ struct AboutPane: View {
                 card("Meboki", "Grammar checks, same privacy") {
                     NSWorkspace.shared.open(URL(string: "https://meboki.com")!)
                 }
-                card("Models folder", "Where the speech models live") { model.actions.showModelsFolder() }
+                card("Welcome Guide", "Take the short tour again") { model.actions.showWelcome() }
             }
             .frame(maxWidth: 448)
             .padding(.top, 20)

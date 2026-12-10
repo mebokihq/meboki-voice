@@ -3,7 +3,7 @@ import AppKit
 import MebokiVoiceCore
 import SwiftUI
 
-/// `MebokiVoice --settings-demo <pane> [--dark]` and `--popover-demo [listening|writing|problem] [--dark]`: the
+/// `MebokiVoice --settings-demo <pane> [--dark]`, `--onboarding-demo <step> [--no-mic|--mic-off] [--untrusted] [--try]` and `--popover-demo [listening|writing|problem] [--dark]`: the
 /// Settings window or the popover with made-up state, no microphone, model or key monitor. With
 /// `MEBOKI_VOICE_SNAPSHOT=<file.png>` the view is drawn into that file and the app quits (design checks).
 @MainActor
@@ -26,7 +26,22 @@ final class UIDemo {
         state.addRecent("The meeting moved to Thursday at ten, can you update the invite?")
         state.addRecent("Book the train for Friday morning.")
 
-        if args.contains("--popover-demo") {
+        if args.contains("--onboarding-demo") {
+            let steps: [String: OnboardingStep] = ["welcome": .welcome, "model": .model, "microphone": .microphone,
+                                                   "access": .access, "try": .tryIt, "done": .done]
+            let model = OnboardingModel(pickedModelID: Prefs.model.id)
+            model.step = arg(after: "--onboarding-demo").flatMap { steps[$0] } ?? .welcome
+            if args.contains("--no-mic") { state.microphone = .notDetermined }
+            if args.contains("--mic-off") { state.microphone = .denied }
+            if args.contains("--untrusted") { state.accessibilityGranted = false; model.askedForAccess = true }
+            model.micLevel = 0.62
+            if args.contains("--try") {
+                model.addTry("This is my first note with Meboki Voice, and it went straight into the box.", seconds: 0.4,
+                             model: Prefs.model.shortName)
+            }
+            let view = OnboardingRootView(model: model, state: state, store: store)
+            show(AnyView(view), size: OnboardingWindowController.size)
+        } else if args.contains("--popover-demo") {
             switch arg(after: "--popover-demo") {
             case "listening": state.phase = .listening(since: Date().addingTimeInterval(-7)); state.level = 0.6
             case "writing": state.phase = .writing

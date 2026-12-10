@@ -28,6 +28,8 @@ enum Prefs {
         static let log = "debugLog"
         static let settingsWindowSize = "settingsWindowSize"
         static let lastSettingsPane = "lastSettingsPane"
+        /// The Welcome window was finished or closed by the user (design_code.md §7).
+        static let onboardingDone = "onboardingDone"
     }
 
     private static var d: UserDefaults { .standard }
@@ -75,6 +77,10 @@ enum Prefs {
         set { d.set(newValue, forKey: Key.showInMenuBar) }
     }
     static var sounds: Bool { d.bool(forKey: Key.sounds) }
+    static var onboardingDone: Bool {
+        get { d.bool(forKey: Key.onboardingDone) }
+        set { d.set(newValue, forKey: Key.onboardingDone) }
+    }
     /// The island under the menu bar while dictating. Problems (no microphone, no model) show even when off.
     static var showIsland: Bool { d.bool(forKey: Key.showIsland) }
     static var model: SpeechModel {

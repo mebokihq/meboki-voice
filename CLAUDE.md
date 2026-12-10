@@ -49,8 +49,10 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
   `Insert/Inserter` (paste with clipboard restore, or typing), `Island/` (`IslandPanel`, `IslandView`, `IslandDemo`:
   `MebokiVoice --island-demo [state]`), `Design/` (tokens, glass, components, copied from Meboki), `MenuBar/`
   (`StatusItem`: left-click popover, right-click menu; `PopoverView` + `PopoverPanel`), `Settings/`
-  (`SettingsWindow`, `SettingsComponents`, `Panes/`), `Demo` (DEBUG `--settings-demo <pane>`, `--popover-demo
-  [state]`; `MEBOKI_VOICE_SNAPSHOT=<png>` draws to a file and quits), `Log`.
+  (`SettingsWindow`, `SettingsComponents`, `Panes/`), `Onboarding/` (Welcome window: `OnboardingWindow` with
+  `OnboardingModel` and `AppMenus`, `OnboardingViews`; first launch, `Prefs.onboardingDone`; a dictation started on
+  its Try it page fills the page's box instead of pasting), `Demo` (DEBUG `--settings-demo <pane>`, `--popover-demo
+  [state]`, `--onboarding-demo <step>`; `MEBOKI_VOICE_SNAPSHOT=<png>` draws to a file and quits), `Log`.
 - `Scripts/pin-models.py`: rewrites `ModelFiles.swift` (`--check` verifies it). Changing a commit is a model-file
   change: run `voice-bench` after.
 - `eval/`: `bench/` (`voice-bench`), `testset/fetch.py`, `report.py`, `results/`.

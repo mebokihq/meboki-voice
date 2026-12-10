@@ -16,6 +16,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var status: StatusItem!
     private var popover: PopoverPanel!
     private var settings: SettingsWindowController?
+    private var onboarding: OnboardingWindowController?
+    private lazy var onboardingModel = OnboardingModel(pickedModelID: Prefs.model.id)
+    /// This dictation started on the Welcome window's Try it page: its text goes into the page's box.
+    private var toOnboarding = false
     private lazy var settingsModel = SettingsModel(
         pane: UserDefaults.standard.string(forKey: Prefs.Key.lastSettingsPane).flatMap(SettingsPane.init) ?? .general,
         inspectedModelID: Prefs.model.id)
@@ -24,6 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Settings › Microphone › Test: its own capture, never the dictation's.
     private let testCapture = AudioCapture()
     private var testTimer: Timer?
+    /// Who runs the microphone test: Settings › Microphone or the Welcome window's microphone page.
+    private enum MicTestOwner { case settings, onboarding }
+    private var micTestOwner: MicTestOwner?
     private var levelMeter = LevelMeter()
     private let island = IslandPanel()
     /// Shows the island a moment after key-down in Hold mode, so a slip of the key doesn't flash it.
@@ -68,8 +75,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             .sink { [weak self] _ in DispatchQueue.main.async { self?.popover.refit() } }
             .store(in: &subs)
         keys.onEvent = { [weak self] event in self?.handle(event) ?? false }
-        startKeyMonitor()
-        if AudioCapture.permission == .notDetermined {
+        // First launch: the Welcome window asks for each permission on its own page, so nothing prompts here.
+        let welcome = !Prefs.onboardingDone
+        startKeyMonitor(prompt: !welcome)
+        state.$accessibilityGranted.removeDuplicates().dropFirst().receive(on: DispatchQueue.main)
+            .sink { [weak self] granted in if granted { self?.accessibilityGranted() } }
+            .store(in: &subs)
+        if welcome {
+            showOnboarding()
+        } else if AudioCapture.permission == .notDetermined {
             Task {
                 _ = await AudioCapture.requestPermission()
                 self.state.microphone = AudioCapture.permission
@@ -117,9 +131,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Permissions and key monitor
 
-    private func startKeyMonitor() {
+    /// Starts the key tap, or (without Accessibility) asks once when `prompt` and looks again every 1.5 s.
+    private func startKeyMonitor(prompt: Bool = true) {
         if keys.start() { state.accessibilityGranted = true; return }
-        _ = AX.isTrusted(prompt: true)
+        if prompt { _ = AX.isTrusted(prompt: true) }
         accessTimer?.invalidate()
         accessTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] timer in
             MainActor.assumeIsolated {
@@ -251,7 +266,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func start() {
         guard !isWriting, !state.isRecording else { gesture.reset(); startedByClick = false; return }
-        if settingsModel.micTesting { micTest(false) }
+        if let owner = micTestOwner {
+            micTest(false, for: owner)
+            if owner == .onboarding { onboardingModel.micTestEnded = true }
+        }
         guard AudioCapture.permission == .authorized else {
             gesture.reset()
             startedByClick = false
@@ -286,6 +304,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         target = NSWorkspace.shared.frontmostApplication
+        toOnboarding = onboarding?.isVisible == true && onboardingModel.step == .tryIt
+            && target?.processIdentifier == ProcessInfo.processInfo.processIdentifier
         let started = Date()
         recordStart = started
         micLiveAfter = nil
@@ -423,8 +443,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             showNothingHeard()
             return
         }
-        state.addRecent(text.trimmingCharacters(in: .whitespaces))
         let words = InsertText.wordCount(text)
+        if toOnboarding {
+            toOnboarding = false
+            let took = Date().timeIntervalSince(keyUp)
+            onboardingModel.addTry(text, seconds: took, model: engine.model.shortName)
+            island.hide()
+            Log.write(String(format: "dictation: Try it page, %.1f s audio, transcribe %.3f s, %d words",
+                             t.audioSeconds, t.processingSeconds, words))
+            return
+        }
+        state.addRecent(text.trimmingCharacters(in: .whitespaces))
         let front = NSWorkspace.shared.frontmostApplication
         var outcome: String
         if let target, front?.processIdentifier != target.processIdentifier {
@@ -556,7 +585,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.keys.shortcut = s
                 self?.state.shortcut = s
             },
-            micTest: { [weak self] on in self?.micTest(on) })
+            micTest: { [weak self] on in self?.micTest(on, for: .settings) },
+            showWelcome: { [weak self] in self?.showOnboarding() })
         return SettingsWindowController(model: settingsModel, state: state, store: store)
     }
 
@@ -575,29 +605,141 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do { try store.delete(m) } catch { settingsModel.showToast(.error, error.localizedDescription) }
     }
 
-    /// Settings › Microphone › Test: the level for up to 10 s, from its own capture.
-    private func micTest(_ on: Bool) {
+    /// The microphone test, from its own capture (never the dictation's): Settings › Microphone › Test for up to
+    /// 10 s, the Welcome window's microphone page for up to 30 s. Turning it off from one place leaves the other's.
+    private func micTest(_ on: Bool, for owner: MicTestOwner) {
+        if !on, micTestOwner != nil, micTestOwner != owner { return }
         testTimer?.invalidate()
         _ = testCapture.stop()
+        micTestOwner = nil
         settingsModel.micLevel = 0
         settingsModel.micTesting = false
+        onboardingModel.micLevel = 0
+        onboardingModel.micTesting = false
         guard on, !state.isRecording, !isWriting, AudioCapture.permission == .authorized else {
-            if on, AudioCapture.permission != .authorized { settingsModel.showToast(.warning, "Allow the microphone first") }
+            if on, owner == .settings, AudioCapture.permission != .authorized { settingsModel.showToast(.warning, "Allow the microphone first") }
             return
         }
         var meter = LevelMeter()
         testCapture.onLevel = { [weak self] rms in
+            guard let self else { return }
             meter.push(rms: rms)
-            self?.settingsModel.micLevel = Double(meter.normalized(rms))
+            let level = Double(meter.normalized(rms))
+            switch owner {
+            case .settings: self.settingsModel.micLevel = level
+            case .onboarding: self.onboardingModel.micLevel = level
+            }
         }
         do {
             try testCapture.start(device: Prefs.inputDeviceUID == nil ? nil : AudioDevices.current?.id)
-            settingsModel.micTesting = true
-            testTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: false) { [weak self] _ in
-                MainActor.assumeIsolated { self?.micTest(false) }
+            micTestOwner = owner
+            switch owner {
+            case .settings: settingsModel.micTesting = true
+            case .onboarding: onboardingModel.micTesting = true; onboardingModel.micTestEnded = false
+            }
+            testTimer = Timer.scheduledTimer(withTimeInterval: owner == .settings ? 10 : 30, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.micTest(false, for: owner)
+                    if owner == .onboarding { self?.onboardingModel.micTestEnded = true }
+                }
             }
         } catch {
-            settingsModel.showToast(.error, "The microphone didn't start")
+            switch owner {
+            case .settings: settingsModel.showToast(.error, "The microphone didn't start")
+            case .onboarding: onboardingModel.showMessage(.error, "The microphone didn't start")
+            }
+        }
+    }
+
+    // MARK: Welcome window (design_code.md §7)
+
+    /// Opens the Welcome window: at first launch, from the right-click menu and from Settings › About.
+    private func showOnboarding() {
+        popover.hide(animated: false)
+        let controller = onboarding ?? makeOnboarding()
+        onboarding = controller
+        if !controller.isVisible {
+            onboardingModel.step = .welcome
+            onboardingModel.pickedModelID = engine.model.id
+            onboardingModel.tryText = ""
+            onboardingModel.tryResult = nil
+        }
+        onboardingModel.launchAtLogin = SMAppService.mainApp.status == .enabled
+        refreshSystemState()
+        controller.show()
+    }
+
+    private func makeOnboarding() -> OnboardingWindowController {
+        onboardingModel.actions = OnboardingActions(
+            useModel: { [weak self] m in
+                guard let self else { return }
+                if m != self.engine.model { self.switchModel(to: m) }
+                if !self.store.isInstalled(m) { self.store.download(m) }
+            },
+            pause: { [weak self] m in self?.store.pause(m) },
+            allowMicrophone: { [weak self] in
+                if AudioCapture.permission == .notDetermined {
+                    Task {
+                        _ = await AudioCapture.requestPermission()
+                        self?.state.microphone = AudioCapture.permission
+                        self?.onboarding?.bringForward()
+                    }
+                } else {
+                    SystemSettings.open(.microphone)
+                }
+            },
+            micTest: { [weak self] on in self?.micTest(on, for: .onboarding) },
+            openAccessibility: { [weak self] in
+                _ = AX.isTrusted(prompt: true)
+                AX.openAccessibilitySettings()
+                self?.onboardingModel.askedForAccess = true
+            },
+            revealApp: { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) },
+            tryStart: { [weak self] in
+                guard let self, self.state.phase == .idle else { return }
+                self.startedByClick = true
+                self.start()
+            },
+            tryStop: { [weak self] in
+                guard let self, self.state.isRecording else { return }
+                self.gesture.reset()
+                self.stop()
+            },
+            openKeyboardSettings: { SystemSettings.open(.keyboard) },
+            openSettings: { [weak self] pane in self?.showSettings(pane) },
+            setLaunchAtLogin: { on in
+                do {
+                    if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                    return nil
+                } catch {
+                    Log.write("onboarding: launch at login \(on) failed: \(error)")
+                    return "Couldn't change Launch at login: \(error.localizedDescription)"
+                }
+            },
+            finish: { [weak self] in self?.onboarding?.close() })
+        let controller = OnboardingWindowController(model: onboardingModel, state: state, store: store)
+        controller.onClose = { [weak self] byUser in
+            guard let self else { return }
+            self.micTest(false, for: .onboarding)
+            if self.toOnboarding, self.state.isRecording { self.cancel(reason: "Welcome window closed") }
+            guard byUser, !Prefs.onboardingDone else { return }
+            Prefs.onboardingDone = true
+            // Closed before the microphone page: ask now, as a launch without the Welcome window would.
+            if AudioCapture.permission == .notDetermined {
+                Task { _ = await AudioCapture.requestPermission(); self.state.microphone = AudioCapture.permission }
+            }
+            Log.write("onboarding: done at step \(self.onboardingModel.step)")
+        }
+        return controller
+    }
+
+    /// Accessibility was just given: the Welcome window's page moves on by itself (canvas › Onboarding).
+    private func accessibilityGranted() {
+        guard let onboarding, onboarding.isVisible, onboardingModel.step == .access else { return }
+        onboarding.bringForward()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            guard let self, self.onboardingModel.step == .access else { return }
+            self.onboardingModel.next()
         }
     }
 
@@ -662,6 +804,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         menu.addItem(action("Settings…", key: ",") { [weak self] in self?.showSettings(nil) })
+        menu.addItem(action("Welcome Guide…") { [weak self] in self?.showOnboarding() })
         menu.addItem(action("Show Models Folder") {
             try? FileManager.default.createDirectory(at: ModelStore.root, withIntermediateDirectories: true)
             NSWorkspace.shared.open(ModelStore.root)
