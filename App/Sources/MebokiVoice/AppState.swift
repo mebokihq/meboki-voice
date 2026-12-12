@@ -32,6 +32,10 @@ final class AppState: ObservableObject {
     @Published private(set) var recent: [Recent] = []
     /// Microphone level 0…1 while listening (the popover's model-row meter).
     @Published var level: Double = 0
+    #if DEBUG
+    /// Demo frames (`--popover-demo --frames`): the model row's meter shows `level` while idle.
+    var demoMeter = false
+    #endif
     @Published var accessibilityGranted = AX.isTrusted()
     @Published var microphone = AudioCapture.permission
     /// "Press 🌐 key to": 0 Do Nothing (`KeyMonitor.globeKeyAction`).

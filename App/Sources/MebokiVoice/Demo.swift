@@ -66,6 +66,7 @@ final class UIDemo {
                 .background(LinearGradient(colors: [Color(nsColor: .hex(0xF6D9E4)), Color(nsColor: .hex(0xD9E8F6))],
                                            startPoint: .topLeading, endPoint: .bottomTrailing))
             show(AnyView(view), size: nil)
+            if let dir = arg(after: "--frames") { recordFrames(into: dir) }
         } else {
             let pane = arg(after: "--settings-demo").flatMap(SettingsPane.init) ?? .general
             let model = SettingsModel(pane: pane, inspectedModelID: arg(after: "--inspect") ?? Prefs.model.id)
@@ -91,6 +92,63 @@ final class UIDemo {
             HistoryEntry(date: now.addingTimeInterval(-90_000), text: "Remind me to send the draft to Anna before lunch, and attach last week's numbers.",
                          words: 15, seconds: 6.1, appName: "Slack", bars: bars(7)),
         ])
+    }
+
+    /// `--popover-demo --frames <dir> [--count n]`: the Ready popover for the README's GIF, everything still but the
+    /// model row's meter. The meter has 10 bars, so only 11 pictures exist: `bars-00.png` … `bars-10.png`, plus
+    /// `sequence.txt`, one bar count per 80 ms frame from a made-up speech level (`speechLevels`). Then quits.
+    /// `Scripts/make-readme-gif.sh` puts them together.
+    private func recordFrames(into dir: String) {
+        let args = CommandLine.arguments
+        let count = args.firstIndex(of: "--count").flatMap { args.indices.contains($0 + 1) ? Int(args[$0 + 1]) : nil } ?? 64
+        state.demoMeter = true
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        // Bars lit at a level, as `LevelBars` decides (bar i is on while i / 10 < level).
+        let bars = Self.speechLevels(count: count).map { l in (0..<10).filter { Double($0) / 10 < l }.count }
+        try? bars.map(String.init).joined(separator: "\n").appending("\n")
+            .write(toFile: dir + "/sequence.txt", atomically: true, encoding: .utf8)
+        // Synchronous, no timers (a demo window in the background gets its timers slowed by App Nap).
+        DispatchQueue.main.async {
+            guard let host = self.window?.contentView else { return }
+            for n in 0...10 {
+                self.state.level = n == 0 ? 0 : (Double(n) - 0.5) / 10
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                host.layoutSubtreeIfNeeded()
+                let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)!
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?
+                    .write(to: URL(fileURLWithPath: dir).appendingPathComponent(String(format: "bars-%02d.png", n)))
+            }
+            NSApp.terminate(nil)
+        }
+    }
+
+    /// A made-up microphone level, one value per 80 ms frame, that looks like someone talking: words of two to four
+    /// syllables (a quick rise, a slower fall, each syllable louder or softer), short gaps between words, a breath
+    /// pause, and a little room noise. Seeded, so the GIF is the same every run; starts and ends quiet so it loops.
+    static func speechLevels(count: Int) -> [Double] {
+        var seed: UInt64 = 0x5EED_2026
+        func random() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(seed >> 11) / Double(1 << 53)
+        }
+        var out: [Double] = [0.03, 0.05]
+        while out.count < count - 4 {
+            let syllables = 2 + Int(random() * 3)
+            let wordLoudness = 0.55 + random() * 0.4
+            for _ in 0..<syllables where out.count < count - 4 {
+                let peak = min(1, wordLoudness * (0.7 + random() * 0.4))
+                out.append(peak * 0.65)                       // rise
+                out.append(peak)                              // vowel
+                if random() < 0.6 { out.append(peak * (0.75 + random() * 0.2)) }
+                out.append(peak * (0.3 + random() * 0.2))     // consonant dip
+            }
+            // A gap between words, now and then a breath.
+            let gap = random() < 0.25 ? 3 + Int(random() * 2) : Int(random() * 2)
+            for _ in 0..<gap { out.append(0.03 + random() * 0.05) }
+        }
+        while out.count < count { out.append(0.03 + random() * 0.04) }
+        return Array(out.prefix(count))
     }
 
     private func show(_ view: AnyView, size: NSSize?) {

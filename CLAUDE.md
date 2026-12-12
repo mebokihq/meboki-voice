@@ -59,7 +59,7 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
   (`SettingsWindow`, `SettingsComponents`, `Panes/`; `TextPane`: clean-up switches, Your words chips), `Onboarding/` (Welcome window: `OnboardingWindow` with
   `OnboardingModel` and `AppMenus`, `OnboardingViews`; first launch, `Prefs.onboardingDone`; a dictation started on
   its Try it page fills the page's box instead of pasting), `Demo` (DEBUG `--settings-demo <pane>`, `--popover-demo
-  [state]`, `--onboarding-demo <step>`, `--settings-demo history [--empty] [--query x]`; `MEBOKI_VOICE_SNAPSHOT=<png>` draws to a file and quits; `--whats-new-demo`; `MEBOKI_VOICE_DEMO_UPDATE=0.2.0` fakes a found
+  [state]`, `--onboarding-demo <step>`, `--settings-demo history [--empty] [--query x]`; `MEBOKI_VOICE_SNAPSHOT=<png>` draws to a file and quits; `--whats-new-demo`; `--popover-demo --frames <dir>` renders the README GIF's 11 meter pictures, `Scripts/make-readme-gif.sh` builds `docs/images/popover.gif`; `MEBOKI_VOICE_DEMO_UPDATE=0.2.0` fakes a found
   update), `Updates/UpdateController` (Sparkle, copied from Meboki without the popup badge: on only when Info.plist has
   `SUFeedURL` + `SUPublicEDKey`; a found version is a green dot on the icon, a popover row and Settings › General ›
   Updates, never a window over another app; automatic install off by default, waits for a quiet moment),

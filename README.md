@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/popover.jpg" width="400" alt="The Meboki Voice menu-bar popover: Start dictation, key mode, language, model and microphone, recent dictations">
+  <img src="docs/images/popover.gif" width="400" alt="The Meboki Voice menu-bar popover: Start dictation, key mode, language, model and microphone with a moving input level, recent dictations">
 </p>
 
 ## Features
@@ -131,7 +131,7 @@ swift test                                              # core unit tests (key g
 | `App/Sources/MebokiVoice` | The menu-bar app: audio capture, key monitor, inserting text, island, popover, Settings, History, onboarding, updates. |
 | `App/WhatsNew`, `App/Art` | What's new text per release; icon and DMG background (SVG sources). |
 | `eval/` | `voice-bench`, the test set and results. See [eval/README.md](eval/README.md). |
-| `Scripts/` | `make-app.sh`, `release.sh`, `test-update.sh`, `make-dmg.sh`, `make-art.sh`, `check-whats-new.py`, `pin-models.py`. |
+| `Scripts/` | `make-app.sh`, `release.sh`, `test-update.sh`, `make-dmg.sh`, `make-art.sh`, `make-readme-gif.sh`, `check-whats-new.py`, `pin-models.py`. |
 
 Logs: `~/Library/Logs/Meboki Voice/`.
 

@@ -56,6 +56,13 @@ struct PopoverView: View {
 
     private var installed: Bool { store.isInstalled(state.model) }
 
+    private var meterLevel: Double {
+        #if DEBUG
+        if state.demoMeter { return state.level }
+        #endif
+        return state.isRecording ? state.level : 0
+    }
+
     // MARK: Update (from Meboki's popover)
 
     /// A new version is waiting: one quiet row that opens the update window.
@@ -252,7 +259,7 @@ struct PopoverView: View {
                         .foregroundStyle(DS.textSecondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                LevelBars(level: state.isRecording ? state.level : 0, count: 10, width: 3, height: 10)
+                LevelBars(level: meterLevel, count: 10, width: 3, height: 10)
             }
             .padding(.vertical, 7)
             .padding(.horizontal, 10)
