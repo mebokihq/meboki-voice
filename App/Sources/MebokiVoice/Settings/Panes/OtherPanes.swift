@@ -79,22 +79,6 @@ struct LevelBars: View {
     }
 }
 
-/// Settings › Text: a placeholder until stage 6 (design_code.md §5.5).
-struct TextPane: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsGroupHeader("Clean-up", first: true)
-            SettingsGroup {
-                SettingsLaterRow(title: "Remove filler words", subtitle: "Drops “um”, “uh” and words said twice")
-                SettingsDivider()
-                SettingsLaterRow(title: "Spoken punctuation", subtitle: "Say “comma”, “period” or “new line”")
-                SettingsDivider()
-                SettingsLaterRow(title: "Proofread with Meboki", subtitle: "Coming later: grammar check before the text goes in")
-            }
-        }
-    }
-}
-
 /// Settings › Privacy (design_code.md §5.6).
 struct PrivacyPane: View {
     @ObservedObject var model: SettingsModel

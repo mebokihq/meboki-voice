@@ -48,6 +48,8 @@ import Testing
         #expect(AudioLevel.isNearSilent([Float](repeating: 0, count: 16_000)))
         let tone = (0..<16_000).map { Float(sin(Double($0) * 0.1)) * 0.3 }
         #expect(!AudioLevel.isNearSilent(tone))
+        // Quiet speech around -50 dBFS (a quiet microphone) still goes to the engine.
+        #expect(!AudioLevel.isNearSilent(tone.map { $0 * 0.01 }))
         #expect(abs(AudioLevel.rms(tone) - Float(0.3 / 2.0.squareRoot())) < 0.01)
         #expect(AudioLevel.decibels(0) == -100)
     }

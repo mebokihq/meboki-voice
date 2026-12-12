@@ -3,8 +3,8 @@
 Local voice dictation for macOS. Hold a key, talk, let go, and the text appears in whatever app you're typing in.
 An open speech model (Parakeet or Whisper) runs on your Mac; no audio leaves it. No account, no telemetry.
 
-Apple Silicon, macOS 14 or later. Early development: the dictation loop works; the island, Settings, onboarding and
-History come next.
+Apple Silicon, macOS 14 or later. Early development: the dictation loop, the island, Settings, onboarding, History
+and the text clean-up work; signed releases come next.
 
 ## Build and run
 
@@ -19,6 +19,10 @@ Then pick **Download Parakeet TDT 0.6B v3** in the menu-bar menu (about 460 MB, 
 **Dictate:** hold **fn** and talk; let go to insert. **Esc** cancels. Other keys (Right ⌘, Right ⌥, Right ⌃) and a
 Toggle mode are in the menu. If fn opens the emoji picker or Apple's dictation, set System Settings › Keyboard ›
 “Press 🌐 key to” to **Do Nothing**.
+
+Before it goes in, the text is cleaned up (Settings › Text): “um” and “uh” and words said twice are dropped, “comma”,
+“period” and “new line” become punctuation (English), names from **Your words** are spelled your way, and text a
+model makes up on silence or noise (“Thank you.”, “f f f f”) is left out.
 
 The text is pasted (your clipboard is put back right after) or, for apps that block paste, typed. If you switch
 apps while talking, the text is copied instead of inserted; in a password field nothing is inserted.

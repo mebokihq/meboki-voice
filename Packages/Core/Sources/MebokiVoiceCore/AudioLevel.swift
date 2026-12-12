@@ -23,9 +23,10 @@ public enum AudioLevel {
         }
     }
 
-    /// True when no 20 ms frame rises above `thresholdDB` (default -45 dBFS): nothing worth transcribing.
-    /// A coarse gate before the engine; the VAD (stage 1) does the real trimming.
-    public static func isNearSilent(_ samples: [Float], thresholdDB: Float = -45) -> Bool {
+    /// True when no 20 ms frame rises above `thresholdDB` (default -60 dBFS): nothing worth transcribing.
+    /// A coarse gate before the engine. It was -45 until stage 6, which dropped quiet speech (a FLEURS clip peaks
+    /// at -45.7); noise that passes is `HallucinationFilter`'s job.
+    public static func isNearSilent(_ samples: [Float], thresholdDB: Float = -60) -> Bool {
         !frameLevels(samples).contains { decibels($0) > thresholdDB }
     }
 }

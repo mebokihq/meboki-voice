@@ -33,7 +33,14 @@ swift build -c release --product voice-bench
 .build/release/voice-bench run --model whisper-small --lang clip        # pass each clip's language instead of auto
 .build/release/voice-bench run --ggml ~/path/ggml-large-v3-turbo-q5_0.bin  # whisper.cpp via `whisper-server`, comparison only (not an app engine, PLAN D5)
 python3 eval/report.py                                                  # tables from the latest eval/results/<date>/
+.build/release/voice-bench clean [--lang en] < lines.txt                # the text clean-up alone on transcripts, one per line
 ```
+
+Every clip is scored twice: the engine's text (`hyp`, WER) and what the app would insert (`clean`, clean WER): the
+near-silence gate, `HallucinationFilter` and `TextCleanup` with the default Settings (fillers and spoken punctuation
+on, no Your words; the clip's language with `--lang clip`, else the engine's). `report.py` shows `raw → clean`,
+and silence clips with text before and after. The clean-up rules themselves are unit-tested in Core
+(`TextCleanupTests`: false positives such as "um-brellas", "had had", "the trial period" stay).
 
 Run one model per process (the runner does) and nothing heavy beside it. After a run that downloaded a model, run
 it again with `--limit 1 --out eval/results/coldload` for the load time of a model already on disk;

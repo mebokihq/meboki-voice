@@ -512,7 +512,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         state.phase = .idle
         scheduleIdleUnload()
         if state.loadState != .ready { state.loadState = .ready }
-        let text = InsertText.prepare(t.text, addSpaceAfter: Prefs.addSpaceAfter)
+        // Clean-up (PLAN §6.2 step 5): made-up text on noise, repeat glitches, Settings › Text.
+        let cleaned = TextCleanup.process(t.text, samples: samples,
+                                          options: Prefs.cleanup(language: t.language ?? Prefs.language))
+        let text = InsertText.prepare(cleaned, addSpaceAfter: Prefs.addSpaceAfter)
         guard !text.isEmpty else {
             showNothingHeard()
             return

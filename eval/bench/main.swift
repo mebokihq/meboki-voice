@@ -27,6 +27,10 @@ struct ClipResult: Codable {
     let detectedLanguage: String?
     let latencySeconds: Double
     let errors: WordErrors
+    /// The text the app would insert: near-silence gate, `HallucinationFilter`, `TextCleanup` (default
+    /// Settings, the clip's language when `--lang clip`, else the engine's).
+    let clean: String
+    let cleanErrors: WordErrors
     let error: String?
 }
 
@@ -34,6 +38,8 @@ struct SetScore: Codable {
     let clips: Int
     let wer: Double
     let errors: WordErrors
+    /// WER of the cleaned text.
+    let cleanWer: Double
     /// Clips whose transcript has any of . , ? ! (punctuation kept).
     let punctuatedShare: Double
     /// Clips whose transcript starts with a capital letter.
@@ -66,6 +72,8 @@ struct Summary: Codable {
     /// Silence clips that produced any text (hallucinations).
     let silenceWithText: Int
     let silenceClips: Int
+    /// Silence clips that still give text after the clean-up (what the app would insert).
+    let silenceWithTextClean: Int
 }
 
 func sysctlString(_ name: String) -> String {
@@ -124,10 +132,17 @@ switch command {
 case "list":
     for m in Catalog.all { print("\(m.id)\t\(m.engine.rawValue)\t\(m.variant)\t\(m.languages.count) languages") }
     exit(0)
+case "clean":
+    // Cleans text lines from stdin with the default Settings (no audio): checks TextCleanup on real transcripts.
+    let lang = option("--lang")
+    while let line = readLine() {
+        print(TextCleanup.clean(line, options: CleanupOptions(language: lang)))
+    }
+    exit(0)
 case "run":
     break
 default:
-    print("usage: voice-bench list | run --model <id> [--manifest FILE] [--out DIR] [--sets a,b] [--limit N] [--lang auto|clip]")
+    print("usage: voice-bench list | clean [--lang xx] < lines | run --model <id> [--manifest FILE] [--out DIR] [--sets a,b] [--limit N] [--lang auto|clip]")
     exit(command == "help" ? 0 : 2)
 }
 
@@ -197,9 +212,14 @@ enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
 var results: [ClipResult] = []
 for (n, clip) in clips.enumerated() {
     let url = URL(fileURLWithPath: clip.audio, relativeTo: base)
-    var hyp = "", detected: String? = nil, latency = 0.0, err: String? = nil
+    var hyp = "", detected: String? = nil, latency = 0.0, err: String? = nil, clean = ""
     do {
         let samples = try AudioFileReader.samples(of: url)
+        defer {
+            let lang = langMode == "clip" && !clip.lang.isEmpty ? clip.lang : detected
+            clean = AudioLevel.isNearSilent(samples) ? ""
+                : TextCleanup.process(hyp, samples: samples, options: CleanupOptions(language: lang))
+        }
         let start = Date()
         let t = try await engine.transcribe(samples: samples, language: langMode == "clip" && !clip.lang.isEmpty ? clip.lang : nil)
         latency = Date().timeIntervalSince(start)
@@ -207,8 +227,10 @@ for (n, clip) in clips.enumerated() {
         detected = t.language
     } catch { err = "\(error)" }
     let e = WordErrorRate.compute(reference: clip.ref, hypothesis: hyp, language: clip.lang.isEmpty ? "en" : clip.lang)
+    let ce = WordErrorRate.compute(reference: clip.ref, hypothesis: clean, language: clip.lang.isEmpty ? "en" : clip.lang)
     let r = ClipResult(id: clip.id, set: clip.set, lang: clip.lang, seconds: clip.seconds, ref: clip.ref, hyp: hyp,
-                       detectedLanguage: detected, latencySeconds: latency, errors: e, error: err)
+                       detectedLanguage: detected, latencySeconds: latency, errors: e, clean: clean, cleanErrors: ce,
+                       error: err)
     results.append(r)
     clipsHandle.write(try enc.encode(r) + Data("\n".utf8))
     print(String(format: "  [%3d/%d] %-28@ %5.1fs → %5.2fs  WER %5.1f%%  %@", n + 1, clips.count, clip.id as NSString,
@@ -222,6 +244,7 @@ for (name, rs) in Dictionary(grouping: results.filter { $0.set != "silence" }, b
     let punct = rs.filter { $0.hyp.contains { ".,?!".contains($0) } }.count
     let caps = rs.filter { $0.hyp.first?.isUppercase == true }.count
     sets[name] = SetScore(clips: rs.count, wer: total.rate, errors: total,
+                          cleanWer: rs.map(\.cleanErrors).reduce(WordErrors(), +).rate,
                           punctuatedShare: Double(punct) / Double(rs.count),
                           capitalizedShare: Double(caps) / Double(rs.count))
 }
@@ -242,19 +265,20 @@ let summary = Summary(
     downloadMB: folderMB(modelFolder), peakMemoryMB: MemoryFootprint.read()?.peakMB ?? 0,
     sets: sets, latency: latency,
     silenceWithText: silence.filter { !$0.hyp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count,
-    silenceClips: silence.count)
+    silenceClips: silence.count,
+    silenceWithTextClean: silence.filter { !$0.clean.isEmpty }.count)
 enc.outputFormatting.insert(.prettyPrinted)
 try enc.encode(summary).write(to: outDir.appendingPathComponent("\(model.id).\(langMode).summary.json"))
 
-print("\nSet                  clips    WER   punct  caps")
+print("\nSet                  clips    WER  clean   punct  caps")
 for (name, s) in sets.sorted(by: { $0.key < $1.key }) {
-    print(String(format: "%-20@ %5d  %5.1f%%  %4.0f%%  %4.0f%%", name as NSString, s.clips, s.wer * 100,
-                 s.punctuatedShare * 100, s.capitalizedShare * 100))
+    print(String(format: "%-20@ %5d  %5.1f%%  %5.1f%%  %4.0f%%  %4.0f%%", name as NSString, s.clips, s.wer * 100,
+                 s.cleanWer * 100, s.punctuatedShare * 100, s.capitalizedShare * 100))
 }
 print("\nLength  clips   p50     p95     ×real time")
 for (name, b) in latency.sorted(by: { $0.key < $1.key }) {
     print(String(format: "%@    %5d  %5.2fs  %5.2fs  %6.0f×", name as NSString, b.clips, b.p50, b.p95, b.realTimeFactor))
 }
 await engine.unload()
-print(String(format: "\nSilence clips with text: %d of %d. Peak memory %.0f MB. Model folder %.0f MB.",
-             summary.silenceWithText, summary.silenceClips, summary.peakMemoryMB, summary.downloadMB))
+print(String(format: "\nSilence clips with text: %d of %d (%d after clean-up). Peak memory %.0f MB. Model folder %.0f MB.",
+             summary.silenceWithText, summary.silenceClips, summary.silenceWithTextClean, summary.peakMemoryMB, summary.downloadMB))

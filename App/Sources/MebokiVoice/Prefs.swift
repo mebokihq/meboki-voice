@@ -30,6 +30,10 @@ enum Prefs {
         static let lastSettingsPane = "lastSettingsPane"
         /// Settings › History › Keep dictations (`HistoryKeep`, default forever: D2).
         static let historyKeep = "historyKeep"
+        /// Settings › Text (design_code.md §5.5): clean-up switches and the user's words.
+        static let removeFillers = "removeFillers"
+        static let spokenPunctuation = "spokenPunctuation"
+        static let yourWords = "yourWords"
         /// The Welcome window was finished or closed by the user (design_code.md §7).
         static let onboardingDone = "onboardingDone"
     }
@@ -51,6 +55,8 @@ enum Prefs {
             Key.stopAfterSilence: 0.0,
             Key.maxSeconds: 300.0,
             Key.historyKeep: HistoryKeep.default.rawValue,
+            Key.removeFillers: true,
+            Key.spokenPunctuation: true,
         ])
         // Stage 1 stored a modifier name under `dictationKey`.
         if d.data(forKey: Key.shortcut) == nil, let old = d.string(forKey: Key.legacyKey) {
@@ -108,6 +114,17 @@ enum Prefs {
     static var historyKeep: HistoryKeep {
         get { d.string(forKey: Key.historyKeep).flatMap(HistoryKeep.init) ?? .default }
         set { d.set(newValue.rawValue, forKey: Key.historyKeep) }
+    }
+    /// Names and terms the clean-up writes the user's way, in the order added.
+    static var yourWords: [String] {
+        get { d.stringArray(forKey: Key.yourWords) ?? [] }
+        set { d.set(newValue, forKey: Key.yourWords) }
+    }
+    /// The clean-up for one dictation in `language` (set in Settings or detected; nil when unknown).
+    static func cleanup(language: String?) -> CleanupOptions {
+        CleanupOptions(removeFillers: d.bool(forKey: Key.removeFillers),
+                       spokenPunctuation: d.bool(forKey: Key.spokenPunctuation),
+                       yourWords: yourWords, language: language)
     }
     /// Longest dictation in seconds; recording stops by itself after it.
     static var maxSeconds: TimeInterval { d.double(forKey: Key.maxSeconds) }

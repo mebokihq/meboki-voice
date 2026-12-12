@@ -57,6 +57,17 @@ enum Inserter {
     }
 
     static func type(_ text: String) {
+        // A line break (spoken "new line") is ⇧Return, never a plain Return: chat apps send the message on Return.
+        for (n, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            if n > 0 {
+                postKey(36, flags: .maskShift)
+                usleep(2_000)
+            }
+            typeUnicode(String(line))
+        }
+    }
+
+    private static func typeUnicode(_ text: String) {
         let units = Array(text.utf16)
         let source = CGEventSource(stateID: .privateState)
         var i = 0

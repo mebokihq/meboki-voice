@@ -20,9 +20,16 @@ print(f"Results in {folder} ({rows[0]['machine']}, {rows[0]['memoryGB']} GB, {ro
 print("| Model | Lang | " + " | ".join(sets) + " | Silence → text |")
 print("|---|---|" + "---|" * len(sets) + "---|")
 for r in rows:
-    cells = [f"{r['sets'][s]['wer'] * 100:.1f}" if s in r["sets"] else "–" for s in sets]
-    print(f"| {r['model']} | {r['languageMode']} | " + " | ".join(cells) + f" | {r['silenceWithText']}/{r['silenceClips']} |")
-print("\nWER in %, normalized (case, punctuation, small English numbers).\n")
+    def cell(s):
+        if s not in r["sets"]:
+            return "–"
+        x = r["sets"][s]
+        return f"{x['wer'] * 100:.1f}" + (f" → {x['cleanWer'] * 100:.1f}" if "cleanWer" in x else "")
+    silence = f"{r['silenceWithText']}/{r['silenceClips']}"
+    if "silenceWithTextClean" in r:
+        silence += f" → {r['silenceWithTextClean']}/{r['silenceClips']}"
+    print(f"| {r['model']} | {r['languageMode']} | " + " | ".join(cell(s) for s in sets) + f" | {silence} |")
+print("\nWER in %, normalized (case, punctuation, small English numbers); raw → after the clean-up.\n")
 buckets = ["03s", "10s", "30s", "90s"]
 print("| Model | Size MB | Load s | Peak MB | " + " | ".join(f"{b} p50 / p95" for b in buckets) + " |")
 print("|---|---|---|---|" + "---|" * len(buckets))
