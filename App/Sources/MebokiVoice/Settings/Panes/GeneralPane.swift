@@ -13,6 +13,7 @@ struct GeneralPane: View {
     @AppStorage(Prefs.Key.showInMenuBar) private var showInMenuBar = true
     @AppStorage(Prefs.Key.sounds) private var sounds = true
     @AppStorage(Prefs.Key.showIsland) private var showIsland = true
+    @ObservedObject private var updates = UpdateController.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -78,6 +79,29 @@ struct GeneralPane: View {
                 SettingsDivider()
                 SettingsRow("Show the island", subtitle: "The dark capsule under the menu bar while you talk") {
                     SettingsSwitch(isOn: $showIsland, label: "Show the island")
+                }
+            }
+
+            // Official builds only: a build from source has no updater (from Meboki's General pane).
+            if updates.isEnabled {
+                SettingsGroupHeader("Updates")
+                SettingsGroup {
+                    SettingsRow(UpdateText.automaticChecks, subtitle: UpdateText.automaticChecksDetail) {
+                        SettingsSwitch(isOn: $updates.automaticChecks, label: UpdateText.automaticChecks)
+                    }
+                    SettingsDivider()
+                    SettingsRow(UpdateText.automaticInstall, subtitle: UpdateText.automaticInstallDetail) {
+                        SettingsSwitch(isOn: $updates.automaticInstall, label: UpdateText.automaticInstall)
+                            .disabled(!updates.automaticChecks)
+                            .opacity(updates.automaticChecks ? 1 : 0.5)
+                    }
+                    SettingsDivider()
+                    SettingsRow(updates.available.map(UpdateText.available) ?? "Version \(UpdateController.currentVersion)",
+                                subtitle: UpdateText.lastChecked(updates.lastCheck)) {
+                        Button(updates.available == nil ? "Check Now" : "Install…") { model.actions.showUpdate() }
+                            .buttonStyle(.ds(updates.available == nil ? .secondary : .primary, small: true))
+                            .disabled(!updates.canCheck)
+                    }
                 }
             }
         }

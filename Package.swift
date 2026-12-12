@@ -14,6 +14,8 @@ let package = Package(
         .package(url: "https://github.com/FluidInference/FluidAudio", exact: "0.18.6", traits: []),
         // Whisper on CoreML (MIT).
         .package(url: "https://github.com/argmaxinc/WhisperKit", exact: "1.1.1"),
+        // Updates of official builds (MIT), as in Meboki.
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.1"),
     ],
     targets: [
         // Pure Swift: catalog, engine protocol, word error rate, text clean-up. No AppKit, unit-tested.
@@ -42,7 +44,7 @@ let package = Package(
         // Menu-bar app.
         .executableTarget(
             name: "MebokiVoice",
-            dependencies: ["MebokiVoiceCore", "MebokiVoiceEngines"],
+            dependencies: ["MebokiVoiceCore", "MebokiVoiceEngines", .product(name: "Sparkle", package: "Sparkle")],
             path: "App/Sources/MebokiVoice"
         ),
     ],

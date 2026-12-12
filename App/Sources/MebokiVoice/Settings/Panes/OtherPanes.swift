@@ -84,6 +84,7 @@ struct PrivacyPane: View {
     @ObservedObject var model: SettingsModel
     @AppStorage(Prefs.Key.log) private var log = false
     @AppStorage(Prefs.Key.historyKeep) private var keepRaw = HistoryKeep.default.rawValue
+    @ObservedObject private var updates = UpdateController.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -119,6 +120,13 @@ struct PrivacyPane: View {
                 SettingsDivider()
                 SettingsRow("Model downloads", subtitle: "Pinned Hugging Face files, checked with SHA-256") {
                     Pill("huggingface.co")
+                }
+                // Official builds only: a build from source has no updater.
+                if updates.isEnabled {
+                    SettingsDivider()
+                    SettingsRow("Updates", subtitle: UpdateText.privacyDetail(automaticChecks: updates.automaticChecks)) {
+                        Pill("meboki.com")
+                    }
                 }
                 SettingsDivider()
                 SettingsRow(leading: {
@@ -190,7 +198,7 @@ struct AboutPane: View {
             .padding(.top, 20)
             Text("Acknowledgements").font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.textSecondary)
                 .padding(.top, 20)
-            Text("Parakeet TDT 0.6B v3 by NVIDIA, CC-BY-4.0 · Parakeet Ultra by Moondream, CC-BY-4.0 · Whisper by OpenAI, MIT · FluidAudio by FluidInference, Apache-2.0 · WhisperKit by Argmax, MIT")
+            Text("Parakeet TDT 0.6B v3 by NVIDIA, CC-BY-4.0 · Parakeet Ultra by Moondream, CC-BY-4.0 · Whisper by OpenAI, MIT · FluidAudio by FluidInference, Apache-2.0 · WhisperKit by Argmax, MIT · Sparkle, MIT")
                 .font(DS.Font.caption).foregroundStyle(DS.textSecondary).multilineTextAlignment(.center)
                 .frame(maxWidth: 448).padding(.top, 4)
             Text("Open source · Local models · No account · No tracking")

@@ -1,0 +1,30 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-11",
+    "highlights": [
+      {
+        "kind": "new",
+        "symbol": "mic.fill",
+        "title": "Hold fn, talk, let go",
+        "body": "Your words are written into whatever app you're typing in. Speech is turned into text on this Mac by Parakeet or Whisper; no audio leaves it."
+      },
+      {
+        "kind": "new",
+        "symbol": "clock.arrow.circlepath",
+        "title": "History you can play back",
+        "body": "Every dictation is kept on this Mac with its recording, until you delete it or pick a shorter time in Settings › History. ⌃⌥V pastes the last one again."
+      },
+      {
+        "kind": "new",
+        "symbol": "text.badge.checkmark",
+        "title": "Tidy text",
+        "body": "Filler words and stutters go, “comma” and “new line” become punctuation, and names you add under Your words are spelled your way."
+      }
+    ],
+    "items": [
+      {"kind": "new", "text": "Three models: Parakeet v3 (fast, 25 European languages), Parakeet Ultra (more accurate), Whisper Large v3 Turbo (99 languages)."},
+      {"kind": "new", "text": "Hold to talk or Toggle, any shortcut, paste or type, and the island under the menu bar while you talk."}
+    ]
+  }
+]

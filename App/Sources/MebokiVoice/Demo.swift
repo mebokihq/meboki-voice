@@ -3,7 +3,7 @@ import AppKit
 import MebokiVoiceCore
 import SwiftUI
 
-/// `MebokiVoice --settings-demo <pane> [--dark]`, `--onboarding-demo <step> [--no-mic|--mic-off] [--untrusted] [--try]` and `--popover-demo [listening|writing|problem] [--dark]`: the
+/// `MebokiVoice --settings-demo <pane> [--dark]`, `--whats-new-demo [--from <v>|--from-none]`, `--onboarding-demo <step> [--no-mic|--mic-off] [--untrusted] [--try]` and `--popover-demo [listening|writing|problem] [--dark]`: the
 /// Settings window or the popover with made-up state, no microphone, model or key monitor. With
 /// `MEBOKI_VOICE_SNAPSHOT=<file.png>` the view is drawn into that file and the app quits (design checks).
 @MainActor
@@ -27,7 +27,17 @@ final class UIDemo {
         state.addRecent("The meeting moved to Thursday at ten, can you update the invite?")
         state.addRecent("Book the train for Friday morning.")
 
-        if args.contains("--onboarding-demo") {
+        if args.contains("--whats-new-demo") {
+            // `--whats-new-demo [--from <version>|--from-none]`: the window with the shipped App/WhatsNew content.
+            let all = WhatsNewContent.load()
+            let current = all.first?.version ?? "0.1.0"
+            let from = args.contains("--from-none") ? nil : (arg(after: "--from") ?? (all.count > 1 ? all[1].version : nil))
+            let releases = WhatsNew.releases(all, from: from, to: current)
+            let measure = NSHostingView(rootView: WhatsNewView(from: from, releases: releases, folder: WhatsNewContent.folder) {})
+            let height = min(WhatsNewWindowController.maxHeight, max(WhatsNewWindowController.minHeight, ceil(measure.fittingSize.height)))
+            let view = WhatsNewView(from: from, releases: releases, folder: WhatsNewContent.folder, height: height) { NSApp.terminate(nil) }
+            show(AnyView(view), size: NSSize(width: WhatsNewWindowController.width, height: height))
+        } else if args.contains("--onboarding-demo") {
             let steps: [String: OnboardingStep] = ["welcome": .welcome, "model": .model, "microphone": .microphone,
                                                    "access": .access, "try": .tryIt, "done": .done]
             let model = OnboardingModel(pickedModelID: Prefs.model.id)

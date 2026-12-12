@@ -100,6 +100,8 @@ struct SettingsActions {
     var deleteEntry: (UUID) -> Void = { _ in }
     /// Asks, then deletes every saved dictation.
     var clearHistory: () -> Void = {}
+    /// Settings › General › Check Now / Install…: Sparkle's window.
+    var showUpdate: () -> Void = {}
 }
 
 struct SettingsToast: Equatable {

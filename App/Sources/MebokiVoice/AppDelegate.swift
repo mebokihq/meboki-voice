@@ -22,6 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var popover: PopoverPanel!
     private var settings: SettingsWindowController?
     private var onboarding: OnboardingWindowController?
+    /// Updates (official builds only; `isEnabled` is false in a build from source).
+    private let updates = UpdateController.shared
+    /// The What's new window (after an update, or right-click menu › What's New…).
+    private var whatsNewWindow: WhatsNewWindowController?
     private lazy var onboardingModel = OnboardingModel(pickedModelID: Prefs.model.id)
     /// This dictation started on the Welcome window's Try it page: its text goes into the page's box.
     private var toOnboarding = false
@@ -112,6 +116,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                           object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshSystemState() }
         }
+        startUpdates()
+        // After an update (or at any launch) What's new comes up once per version, without taking the keyboard.
+        if UpdateController.consumeRelaunch() { Log.write("launch: reopened by the updater") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.showWhatsNewIfDue() }
         Log.write("launch: model \(engine.model.id) on disk \(engine.isOnDisk), key \(Prefs.shortcut.display) \(Prefs.keyMode.rawValue), globe action \(KeyMonitor.globeKeyAction)")
     }
 
@@ -640,6 +648,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self?.pasteLast()
             },
             setLanguage: { code in Prefs.language = code },
+            showUpdate: { [weak self] in self?.showUpdate() },
             quit: { NSApp.terminate(nil) })
     }
 
@@ -699,7 +708,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             setHistoryKeep: { [weak self] keep in self?.setHistoryKeep(keep) },
             copy: { text in Inserter.copy(text) },
             deleteEntry: { [weak self] id in self?.history.delete(id) },
-            clearHistory: { [weak self] in self?.confirmClearHistory() })
+            clearHistory: { [weak self] in self?.confirmClearHistory() },
+            showUpdate: { [weak self] in self?.showUpdate() })
         return SettingsWindowController(model: settingsModel, state: state, store: store, history: history)
     }
 
@@ -924,6 +934,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(action("Settings…", key: ",") { [weak self] in self?.showSettings(nil) })
         menu.addItem(action("Welcome Guide…") { [weak self] in self?.showOnboarding() })
+        menu.addItem(action("What's New…") { [weak self] in self?.showWhatsNewFromMenu() })
+        if updates.isEnabled {
+            menu.addItem(action(updates.available.map(UpdateText.available) ?? UpdateText.checkNow) { [weak self] in self?.showUpdate() })
+        }
         menu.addItem(action("Show Models Folder") {
             try? FileManager.default.createDirectory(at: ModelStore.root, withIntermediateDirectories: true)
             NSWorkspace.shared.open(ModelStore.root)
@@ -933,6 +947,86 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Meboki Voice", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+    }
+
+    // MARK: Updates (from Meboki's AppDelegate)
+
+    /// Starts the updater of an official build. A version found by the daily check shows as a dot on the
+    /// menu-bar icon and a row in the popover; nothing opens by itself while another app is in use.
+    private func startUpdates() {
+        guard updates.isEnabled else { return }
+        updates.isBusy = { [weak self] in self?.inUse ?? true }
+        updates.$needsAttention.receive(on: DispatchQueue.main)
+            .sink { [weak self] on in self?.status.hasUpdate = on }
+            .store(in: &subs)
+        updates.$available.dropFirst().receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.popover.refit() } }
+            .store(in: &subs)
+        updates.start()
+    }
+
+    /// Something of the app's is in use: no automatic install (it quits and reopens the app).
+    private var inUse: Bool {
+        state.phase != .idle || isWriting || popover.isVisible || island.isVisible
+            || settings?.isVisible == true || onboarding?.isVisible == true || whatsNewWindow?.isVisible == true
+            || !Prefs.onboardingDone
+            || store.downloads.values.contains { d in
+                switch d {
+                case .downloading, .verifying: true
+                case .paused, .failed: false
+                }
+            }
+    }
+
+    /// Sparkle's update window, in front.
+    private func showUpdate() {
+        popover.hide(animated: false)
+        updates.showUpdate()
+    }
+
+    // MARK: What's new (voice design_code.md §10)
+
+    private static let whatsNewSeenKey = "whatsNewLastVersion"
+
+    /// Once per version, at launch: the window with what changed since the version this Mac ran before. A fresh
+    /// install only records the version (the Welcome window explains the app). Decided by `WhatsNew.decide` (Core).
+    private func showWhatsNewIfDue() {
+        let current = WhatsNewContent.currentVersion
+        let defaults = UserDefaults.standard
+        let lastSeen = defaults.string(forKey: Self.whatsNewSeenKey)
+        switch WhatsNew.decide(current: current, lastSeen: lastSeen, onboardingDone: Prefs.onboardingDone,
+                               all: WhatsNewContent.load()) {
+        case .none:
+            return
+        case .record:
+            defaults.set(current, forKey: Self.whatsNewSeenKey)
+        case .show(let from, let releases):
+            defaults.set(current, forKey: Self.whatsNewSeenKey)
+            Log.write("whats-new: shown for \(current) (from \(from ?? "an older build"), \(releases.count) entries)")
+            showWhatsNew(from: from, releases: releases, activate: false)
+        }
+    }
+
+    /// Right-click menu › What's New…: this version's entry, or the newest one with text.
+    private func showWhatsNewFromMenu() {
+        let all = WhatsNewContent.load()
+        let releases = WhatsNew.releases(all, from: nil, to: WhatsNewContent.currentVersion)
+        guard let shown = releases.isEmpty ? all.first(where: { !$0.isEmpty }).map({ [$0] }) : releases else { return }
+        showWhatsNew(from: nil, releases: shown, activate: true)
+    }
+
+    private func showWhatsNew(from: String?, releases: [WhatsNewRelease], activate: Bool) {
+        popover.hide(animated: false)
+        if let w = whatsNewWindow, w.isVisible {
+            if w.matches(releases: releases, changelog: false) { w.show(activate: activate); return }
+            w.onClose = nil
+            w.close()
+        }
+        let w = WhatsNewWindowController(from: from, releases: releases, folder: WhatsNewContent.folder)
+        // Not inside `windowWillClose`: that would drop the last reference to the window while it closes.
+        w.onClose = { [weak self] in DispatchQueue.main.async { self?.whatsNewWindow = nil } }
+        whatsNewWindow = w
+        w.show(activate: activate)
     }
 
     /// "Start Dictation" with the shortcut as a dimmed hint after a tab.

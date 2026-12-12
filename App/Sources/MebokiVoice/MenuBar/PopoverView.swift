@@ -12,6 +12,8 @@ struct PopoverActions {
     var copy: (String) -> Void = { _ in }
     var pasteLast: () -> Void = {}
     var setLanguage: (String?) -> Void = { _ in }
+    /// The "Update available" row: Sparkle's window.
+    var showUpdate: () -> Void = {}
     var quit: () -> Void = {}
 }
 
@@ -27,6 +29,7 @@ struct PopoverView: View {
     var actions: PopoverActions
     @State private var copiedID: UUID?
     @AppStorage(Prefs.Key.keyMode) private var keyMode = KeyMode.hold.rawValue
+    @ObservedObject private var updates = UpdateController.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -36,6 +39,7 @@ struct PopoverView: View {
             tiles
             modelRow
             recent
+            updateRow
             VStack(spacing: 0) {
                 DSSeparator().padding(.bottom, 4)
                 MenuRow(title: "Settings…", shortcut: "⌘,") { actions.openSettings(nil) }
@@ -51,6 +55,28 @@ struct PopoverView: View {
     }
 
     private var installed: Bool { store.isInstalled(state.model) }
+
+    // MARK: Update (from Meboki's popover)
+
+    /// A new version is waiting: one quiet row that opens the update window.
+    @ViewBuilder private var updateRow: some View {
+        if let version = updates.available {
+            Button(action: actions.showUpdate) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.circle.fill").font(.system(size: 13)).foregroundStyle(DS.ok)
+                    Text(UpdateText.available(version)).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(DS.text)
+                    Spacer(minLength: 0)
+                    Text("Install…").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
+                }
+                .padding(EdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 10))
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.ok.opacity(0.14)))
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(UpdateText.available(version))
+            .accessibilityHint("Opens the update window")
+        }
+    }
     private var problem: AppState.Problem? { state.problem(installed: installed) }
 
     // MARK: Header

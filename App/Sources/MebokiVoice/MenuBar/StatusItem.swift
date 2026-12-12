@@ -1,9 +1,11 @@
 // Click handling adapted from mebokihq/meboki (App/Sources/Meboki/MenuBar/StatusItem.swift): the popover on left
 // mouse-down, the menu on right mouse-up through the item's own menu path (no app activation).
 import AppKit
+import SwiftUI
 
 /// The menu-bar item (design_code.md §2): icon states, left-click popover, right-click menu. While listening the
-/// mic is filled and carries a coral dot (canvas › Island menu bar).
+/// mic is filled and carries a coral dot (canvas › Island menu bar). An update waiting (and not listening): the
+/// dot is `ok` green, as in Meboki.
 @MainActor
 final class StatusItem: NSObject {
     enum State: Equatable {
@@ -22,6 +24,8 @@ final class StatusItem: NSObject {
 
     var state: State = .idle { didSet { if state != oldValue { update() } } }
     var isOpen = false { didSet { if isOpen != oldValue { updateHighlight() } } }
+    /// A version found by the daily update check waits (`UpdateController.needsAttention`).
+    var hasUpdate = false { didSet { if hasUpdate != oldValue { update() } } }
 
     var isVisible: Bool {
         get { item.isVisible }
@@ -102,7 +106,10 @@ final class StatusItem: NSObject {
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Meboki Voice")
         image?.isTemplate = true
         button.image = image
-        dot.isHidden = state != .listening
+        let updateDot = hasUpdate && state != .listening
+        dot.isHidden = state != .listening && !updateDot
+        fill.backgroundColor = updateDot ? NSColor(DS.ok).cgColor
+            : NSColor(srgbRed: 1, green: 0x3D / 255, blue: 0x6E / 255, alpha: 1).cgColor
         let b = button.bounds
         dot.frame = CGRect(x: b.midX + 6 - 4.5, y: button.isFlipped ? 1.5 : b.maxY - 1.5 - 9, width: 9, height: 9)
         button.effectiveAppearance.performAsCurrentDrawingAppearance {
@@ -116,6 +123,6 @@ final class StatusItem: NSObject {
         case .writing: label = "Meboki Voice, writing it down"
         case .error: label = "Meboki Voice, needs attention"
         }
-        button.setAccessibilityLabel(label)
+        button.setAccessibilityLabel(hasUpdate ? label + ", update available" : label)
     }
 }

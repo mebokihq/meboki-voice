@@ -8,6 +8,8 @@
 	<string>Meboki Voice</string>
 	<key>CFBundleExecutable</key>
 	<string>MebokiVoice</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.meboki.voice</string>
 	<key>CFBundleName</key>

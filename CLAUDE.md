@@ -15,7 +15,8 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
 
 ## Rules
 
-- **No audio or text leaves the Mac.** The only network use is model downloads from Hugging Face.
+- **No audio or text leaves the Mac.** The only network use is model downloads from Hugging Face and, in official
+  builds only, Sparkle's daily GET of the public update feed (`meboki.com/api/voice-appcast.xml`, no system profile).
 - **An idle app never holds the microphone.** `AudioCapture` starts at key-down and stops at key-up.
 - **Never log what was said**: logs carry word counts and timings only.
 - **Insert only into the app that had focus at key-down.** If focus moved, copy instead. If secure input is on,
@@ -41,7 +42,8 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
   `WordErrorRate`, `AudioLevel`, `LevelMeter` (island wave, `DictationWords`), `History` (`HistoryKeep`,
   `HistoryEntry`, prune / search / by day, `Waveform`), `HallucinationFilter` (sound tags, stock phrases on
   no speech, `speechSeconds`), `TextCleanup` (`process` = filter + `clean`: fillers, repeat glitches and stutters,
-  spoken punctuation, Your words; `CleanupOptions`).
+  spoken punctuation, Your words; `CleanupOptions`), `UpdateRules` (`UpdateFeed`, `UpdateTiming`, `AppVersion`,
+  `UpdateText`), `WhatsNew` (entries, `decide`: once per version, silent on a fresh install).
 - `Packages/Engines/Sources/MebokiVoiceEngines`: `ParakeetEngine` (FluidAudio), `WhisperKitEngine`,
   `AudioFileReader`, `MemoryFootprint`, `Engines.make`.
 - `App/Sources/MebokiVoice`: `AppDelegate` (the dictation loop, popover / menu / Settings wiring, idle unload,
@@ -57,7 +59,17 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
   (`SettingsWindow`, `SettingsComponents`, `Panes/`; `TextPane`: clean-up switches, Your words chips), `Onboarding/` (Welcome window: `OnboardingWindow` with
   `OnboardingModel` and `AppMenus`, `OnboardingViews`; first launch, `Prefs.onboardingDone`; a dictation started on
   its Try it page fills the page's box instead of pasting), `Demo` (DEBUG `--settings-demo <pane>`, `--popover-demo
-  [state]`, `--onboarding-demo <step>`, `--settings-demo history [--empty] [--query x]`; `MEBOKI_VOICE_SNAPSHOT=<png>` draws to a file and quits), `Log`.
+  [state]`, `--onboarding-demo <step>`, `--settings-demo history [--empty] [--query x]`; `MEBOKI_VOICE_SNAPSHOT=<png>` draws to a file and quits; `--whats-new-demo`; `MEBOKI_VOICE_DEMO_UPDATE=0.2.0` fakes a found
+  update), `Updates/UpdateController` (Sparkle, copied from Meboki without the popup badge: on only when Info.plist has
+  `SUFeedURL` + `SUPublicEDKey`; a found version is a green dot on the icon, a popover row and Settings › General ›
+  Updates, never a window over another app; automatic install off by default, waits for a quiet moment),
+  `WhatsNew/WhatsNewWindow` (after an update, once per version; right-click › What's New…), `Log`.
+- `App/WhatsNew/whatsnew.json`: hand-written per release, newest first (`Scripts/check-whats-new.py`). `App/Art/`:
+  `AppIcon.svg`, `dmg-background.svg` and their rendered files (`Scripts/make-art.sh`, outputs committed).
+- Releases (`docs/releasing.md`): `Scripts/release.sh <version> <build> [--publish]` (Developer ID build with the
+  updater, notarized and stapled app and DMG `MebokiVoice-<version>.dmg`, signed `appcast.xml`, GitHub release on
+  `mebokihq/meboki-voice`; own update key, keychain account `meboki-voice`), `Scripts/test-update.sh` (local feed on
+  127.0.0.1:8766, throwaway key), `make-dmg.sh`. The bundle ID `com.meboki.voice` never changes once released.
 - `Scripts/pin-models.py`: rewrites `ModelFiles.swift` (`--check` verifies it). Changing a commit is a model-file
   change: run `voice-bench` after.
 - `eval/`: `bench/` (`voice-bench`: `run` scores raw and cleaned text; `clean` cleans stdin lines), `testset/fetch.py`,
@@ -66,6 +78,8 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
 ## Workflow
 
 - Commit only when asked, on `master`. Commits and tags are SSH-signed.
+- **Before a release:** settle the What's new entry (`docs/releasing.md`): read the commits since the last tag, ask
+  whether to update or hide the screen, show the draft for approval, then `Scripts/check-whats-new.py x.y.z`.
 - After app changes: `swift build --product MebokiVoice && swift test`, then `Scripts/make-app.sh --install`.
 - Testing on the user's Mac: never send blind keystrokes (⌘W, Return) to other apps, never test by pressing Return
   in chat or mail apps, and prefer asking the user to test by hand.
