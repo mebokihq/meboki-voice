@@ -1,4 +1,5 @@
 import MebokiVoiceCore
+import MebokiVoiceEngines
 import SwiftUI
 
 /// How a catalog model is shown (design_code.md §5.3): glyph, scales and the stage-0 lines.
@@ -18,6 +19,11 @@ struct ModelLook {
             return ModelLook(initial: "U", tagline: "European · most accurate", accuracy: 5, speed: 5,
                              accuracyLine: "Fewest errors in German, Spanish, French",
                              speedLine: "0.09 s for 10 s of speech", maker: "Moondream")
+        case Catalog.appleSpeech.id:
+            return ModelLook(initial: "A", tagline: "Built into macOS", accuracy: 0, speed: 0,
+                             accuracyLine: "Not measured yet", speedLine: "Not measured yet",
+                             note: "Apple's on-device model. macOS keeps a language pack per language; it doesn't detect the language, so set the one you speak.",
+                             maker: "Apple")
         case Catalog.whisperTurbo.id:
             return ModelLook(initial: "W", tagline: "99 languages · for the rest", accuracy: 4, speed: 2,
                              accuracyLine: "Best outside Europe's languages", speedLine: "0.8 s for 10 s of speech",
@@ -30,8 +36,16 @@ struct ModelLook {
     }
 
     static func languages(_ m: SpeechModel) -> String {
-        m.languages == .whisper99 ? "99 languages" : "25 European languages"
+        switch m.languages {
+        case .whisper99: "99 languages"
+        case .apple: "\(m.languages.count) languages"
+        case .english: "English"
+        case .european25: "25 European languages"
+        }
     }
+
+    /// "483 MB", or "Built in" for Apple Speech.
+    static func size(_ m: SpeechModel) -> String { m.isBuiltIn ? "Built in" : m.downloadSize }
 }
 
 /// Settings › Models (design_code.md §5.3).
@@ -74,11 +88,14 @@ struct ModelsPane: View {
 
     private enum Status: Equatable {
         case inUse, downloading(Int), paused(Int), checking, preparing, failed(String), downloaded, notDownloaded
+        /// Apple Speech before macOS 26.
+        case needsNewerMacOS
 
         var isFailed: Bool { if case .failed = self { true } else { false } }
     }
 
     private func status(_ m: SpeechModel) -> Status {
+        if m.isBuiltIn, !AppleSpeech.canRun { return .needsNewerMacOS }
         switch store.state(m) {
         case .downloading(let w, let t)?: return .downloading(t > 0 ? Int(Double(w) / Double(t) * 100) : 0)
         case .paused?: return .paused(store.state(m)?.percent ?? 0)
@@ -101,7 +118,8 @@ struct ModelsPane: View {
         case .preparing: return ("Preparing…", DS.textSecondary)
         case .failed: return ("Failed", DS.catSpelling)
         case .downloaded: return ("Downloaded", DS.textSecondary)
-        case .notDownloaded: return ("\(m.downloadSize) download", DS.textSecondary)
+        case .notDownloaded: return (m.isBuiltIn ? "Language pack not installed" : "\(m.downloadSize) download", DS.textSecondary)
+        case .needsNewerMacOS: return (Catalog.appleSpeechOSReady ? "Not available on this Mac" : "Needs macOS 26", DS.textSecondary)
         }
     }
 
@@ -179,7 +197,8 @@ struct ModelsPane: View {
                         Text(m.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(DS.text)
                         if m == Catalog.recommended { Pill("Recommended for your Mac", kind: .brand) }
                         if st == .inUse { Pill("In use", kind: .success) }
-                        if st == .downloaded { Pill("Downloaded") }
+                        if st == .downloaded { Pill(m.isBuiltIn ? "Installed" : "Downloaded") }
+                        if st == .needsNewerMacOS { Pill(statusText(m).0) }
                     }
                     (Text("\(ModelLook.languages(m)) · ").foregroundColor(DS.textSecondary)
                         + Text("\(look.maker) · \(m.licence)").foregroundColor(DS.brand))
@@ -189,7 +208,8 @@ struct ModelsPane: View {
             HStack(alignment: .top, spacing: 8) {
                 tile("Accuracy", n: look.accuracy, line: look.accuracyLine, square: false)
                 tile("Speed", n: look.speed, line: look.speedLine, square: false)
-                tile("Download", n: ByteSize.sizeDots(m.downloadBytes), line: "\(m.downloadSize) on disk", square: true)
+                tile("Download", n: ByteSize.sizeDots(m.downloadBytes),
+                     line: m.isBuiltIn ? "Language pack from Apple" : "\(m.downloadSize) on disk", square: true)
             }
             .fixedSize(horizontal: false, vertical: true)
             if let note = look.note {
@@ -199,7 +219,7 @@ struct ModelsPane: View {
             HStack(spacing: 8) {
                 buttons(m, st)
                 Spacer(minLength: 0)
-                if let free = ModelStore.freeSpace {
+                if !m.isBuiltIn, let free = ModelStore.freeSpace {
                     Text("\(ByteSize.short(free)) free").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
                 }
             }
@@ -233,14 +253,14 @@ struct ModelsPane: View {
         case .downloading(let p), .paused(let p):
             HStack(spacing: 10) {
                 DSMeter(value: Double(p) / 100, height: 6).frame(maxWidth: 300)
-                Text("\(p) % · checked with SHA-256 when done").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
+                Text(m.isBuiltIn ? "\(p) % · macOS is downloading the language pack" : "\(p) % · checked with SHA-256 when done").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
             }
         case .checking:
             Text("Checking the files…").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
         case .preparing:
             HStack(spacing: 8) {
                 DSSpinner()
-                Text("Preparing for the Neural Engine. The first time takes a minute or two.")
+                Text(m.isBuiltIn ? "Getting Apple Speech ready…" : "Preparing for the Neural Engine. The first time takes a minute or two.")
                     .font(DS.Font.caption).foregroundStyle(DS.textSecondary)
             }
         case .failed(let why):
@@ -254,11 +274,11 @@ struct ModelsPane: View {
         switch st {
         case .notDownloaded:
             Button { model.actions.download(m) } label: {
-                DSLabel("Download \(m.downloadSize)", systemImage: "arrow.down")
+                DSLabel(m.isBuiltIn ? "Get Language Pack" : "Download \(m.downloadSize)", systemImage: "arrow.down")
             }
             .buttonStyle(.ds(.primary, small: true))
         case .downloading:
-            Button("Pause") { model.actions.pause(m) }.buttonStyle(.ds(.secondary, small: true))
+            if !m.isBuiltIn { Button("Pause") { model.actions.pause(m) }.buttonStyle(.ds(.secondary, small: true)) }
         case .paused, .failed:
             Button(st.isFailed ? "Try Again" : "Resume") {
                 model.actions.download(m)
@@ -267,11 +287,11 @@ struct ModelsPane: View {
             Button("Cancel") { model.actions.delete(m) }.buttonStyle(.ds(.secondary, small: true))
         case .downloaded:
             Button("Use \(m.shortName)") { model.actions.useModel(m) }.buttonStyle(.ds(.primary, small: true))
-            Button("Delete…") { model.actions.delete(m) }.buttonStyle(.ds(.secondary, small: true))
+            if !m.isBuiltIn { Button("Delete…") { model.actions.delete(m) }.buttonStyle(.ds(.secondary, small: true)) }
         case .preparing:
             Button("Use \(m.shortName)") { model.actions.useModel(m) }.buttonStyle(.ds(.primary, small: true))
                 .disabled(m.id == state.model.id)
-        case .inUse, .checking:
+        case .inUse, .checking, .needsNewerMacOS:
             EmptyView()
         }
     }

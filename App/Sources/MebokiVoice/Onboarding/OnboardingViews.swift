@@ -3,6 +3,7 @@
 // The pages are Meboki Voice's (design_code.md §7, canvas › Onboarding).
 import AppKit
 import MebokiVoiceCore
+import MebokiVoiceEngines
 import SwiftUI
 
 /// Onboarding window content: one page per step, and a footer with the step dots, Back and the main button.
@@ -293,6 +294,56 @@ private struct WelcomePage: View {
 
 // MARK: - 2. Model
 
+/// Apple Speech on the model page: which language it will write (it can't detect one, and the Welcome window doesn't
+/// ask), and whether Apple supports it.
+enum AppleSpeechLanguage {
+    #if DEBUG
+    /// `--onboarding-demo model --apple [--mac-language xx]`: the row on macOS before 26, a made-up Mac language.
+    static var forceRow = false
+    static var macOverride: String?
+    #endif
+
+    static var macLanguage: String {
+        #if DEBUG
+        if let macOverride { return macOverride }
+        #endif
+        return AppleSpeech.languageCode(nil)
+    }
+
+    /// The Welcome window's list: `Catalog.available`, plus Apple Speech in the demo.
+    static var onboardingModels: [SpeechModel] {
+        #if DEBUG
+        if forceRow { return Catalog.all }
+        #endif
+        return Catalog.available
+    }
+
+    /// The language Settings › General chose, when Apple Speech writes it; else nil (the Mac's language is used).
+    static func chosen(_ setting: String?) -> String? {
+        setting.flatMap { LanguageSupport.apple.supports($0) ? $0 : nil }
+    }
+
+    static func canWrite(_ setting: String?) -> Bool {
+        chosen(setting) != nil || LanguageSupport.apple.supports(macLanguage)
+    }
+
+    /// "Ukrainian": English names, since the sentence around them is English.
+    private static func english(_ code: String) -> String {
+        Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code
+    }
+
+    static func line(_ setting: String?) -> String {
+        if let code = chosen(setting) {
+            return "Writes in \(english(code)). Change it in Settings › General."
+        }
+        let mac = english(macLanguage)
+        if LanguageSupport.apple.supports(macLanguage) {
+            return "Writes in \(mac), your Mac's language. Change it in Settings › General."
+        }
+        return "Apple Speech doesn't write \(mac), your Mac's language. Pick another model, or set a language in Settings › General."
+    }
+}
+
 private struct ModelPage: View {
     @ObservedObject var model: OnboardingModel
     @ObservedObject var state: AppState
@@ -303,9 +354,10 @@ private struct ModelPage: View {
     var body: some View {
         PageBody {
             PageHeader(symbol: "cpu", color: 0xAF52DE, title: "Choose the speech model",
-                       subtitle: "It downloads once and runs on this Mac. You can switch later in Settings.")
+                       subtitle: picked.isBuiltIn ? "It's part of macOS and runs on this Mac. You can switch later in Settings."
+                           : "It downloads once and runs on this Mac. You can switch later in Settings.")
             VStack(spacing: 8) {
-                ForEach(Catalog.all, id: \.id) { m in
+                ForEach(AppleSpeechLanguage.onboardingModels, id: \.id) { m in
                     ModelCard(info: m, picked: m.id == model.pickedModelID,
                               inUse: m.id == state.model.id, installed: store.isInstalled(m)) {
                         model.pickedModelID = m.id
@@ -313,19 +365,26 @@ private struct ModelPage: View {
                 }
             }
             actionRow.padding(.top, 16)
+            if picked.isBuiltIn, AppleSpeechLanguage.canWrite(state.language) {
+                StatusLine(kind: .plain, text: AppleSpeechLanguage.line(state.language)).padding(.top, 8)
+            }
             Spacer(minLength: 0)
             SettingsFootnote(symbol: "checkmark.shield",
-                             text: "Files come from pinned Hugging Face commits and are checked before use. Nothing else goes online.")
+                             text: picked.isBuiltIn ? "Apple's model is part of macOS; audio stays on this Mac."
+                                 : "Files come from pinned Hugging Face commits and are checked before use. Nothing else goes online.")
         }
     }
 
     @ViewBuilder private var actionRow: some View {
         let m = picked
         HStack(spacing: 12) {
+            if m.isBuiltIn, !AppleSpeechLanguage.canWrite(state.language) {
+                StatusLine(kind: .warning, text: AppleSpeechLanguage.line(state.language))
+            } else {
             switch store.state(m) {
             case .downloading(let w, let t)?:
                 progress(fraction: t > 0 ? Double(w) / Double(t) : 0, text: "\(store.state(m)?.percent ?? 0) % · keeps going while you continue")
-                Button("Pause") { model.actions.pause(m) }.buttonStyle(.dsSecondary)
+                if !m.isBuiltIn { Button("Pause") { model.actions.pause(m) }.buttonStyle(.dsSecondary) }
             case .paused?:
                 progress(fraction: store.state(m)?.fraction ?? 0, text: "Paused at \(store.state(m)?.percent ?? 0) %")
                 Button("Resume") { model.actions.useModel(m) }.buttonStyle(.dsPrimary)
@@ -345,12 +404,17 @@ private struct ModelPage: View {
                     }
                 } else {
                     Button { model.actions.useModel(m) } label: {
-                        DSLabel("Download \(m.downloadSize)", systemImage: "arrow.down.to.line")
+                        DSLabel(m.isBuiltIn ? "Get Language Pack" : "Download \(m.downloadSize)", systemImage: "arrow.down.to.line")
                     }
                     .buttonStyle(.dsPrimary)
                     .disabled(!enoughSpace(m))
-                    diskLine(m)
+                    if m.isBuiltIn {
+                        Text("macOS downloads it from Apple").font(.system(size: 12)).foregroundStyle(DS.textSecondary)
+                    } else {
+                        diskLine(m)
+                    }
                 }
+            }
             }
         }
         .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
@@ -365,7 +429,9 @@ private struct ModelPage: View {
     }
 
     private func readyText(_ m: SpeechModel) -> String {
-        if state.preparing.contains(m.id) { return "Preparing \(m.shortName) for this Mac… (once, about a minute)" }
+        if state.preparing.contains(m.id) {
+            return m.isBuiltIn ? "Getting \(m.shortName) ready…" : "Preparing \(m.shortName) for this Mac… (once, about a minute)"
+        }
         switch state.loadState {
         case .loading: return "Loading \(m.shortName)…"
         case .failed(let why): return "\(m.shortName) didn't start: \(why)"
@@ -427,7 +493,7 @@ private struct ModelCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Text(info.downloadSize)
+                Text(ModelLook.size(info))
                     .font(.system(size: 12))
                     .monospacedDigit()
                     .foregroundStyle(DS.textSecondary)
@@ -441,7 +507,7 @@ private struct ModelCard: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityLabel(info.name + (info == Catalog.recommended ? ", recommended" : ""))
-        .accessibilityValue(Self.line(info) + ", " + info.downloadSize)
+        .accessibilityValue(Self.line(info) + ", " + ModelLook.size(info))
         .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -451,8 +517,10 @@ private struct ModelCard: View {
         let lead = switch m.id {
         case Catalog.parakeetUltra.id: "Most accurate"
         case Catalog.whisperTurbo.id: "For the rest"
+        case Catalog.appleSpeech.id: "Built into macOS"
         default: "Fastest"
         }
+        if m.isBuiltIn { return "\(lead) · \(ModelLook.languages(m)) · \(look.maker)" }
         return "\(lead) · \(ModelLook.languages(m)) · \(look.maker), \(m.licence)"
     }
 }

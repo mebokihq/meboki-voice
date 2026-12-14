@@ -28,9 +28,11 @@ struct GeneralPane: View {
                                                                (KeyMode.toggle.rawValue, "Toggle")])
                 }
                 SettingsDivider()
-                SettingsRow("Spoken language", subtitle: "Auto-detect picks it from your first words") {
+                SettingsRow("Spoken language", subtitle: state.model.languages == .apple
+                                ? "Apple Speech writes one language; set the one you speak"
+                                : "Auto-detect picks it from your first words") {
                     SettingsPopUp(selection: $language,
-                                  options: [("", "Auto-detect")] + SpokenLanguage.codes(for: state.model).map { ($0, SpokenLanguage.name($0)) },
+                                  options: [("", SpokenLanguage.autoTitle(for: state.model))] + SpokenLanguage.codes(for: state.model).map { ($0, SpokenLanguage.name($0)) },
                                   label: "Spoken language")
                 }
                 SettingsDivider()

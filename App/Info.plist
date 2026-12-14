@@ -39,5 +39,7 @@
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Meboki Voice listens only while you hold the dictation key, and turns what you say into text on this Mac. No audio leaves it.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>With Apple Speech chosen as the model, Meboki Voice uses Apple's on-device speech model to turn what you say into text on this Mac. No audio leaves it.</string>
 </dict>
 </plist>

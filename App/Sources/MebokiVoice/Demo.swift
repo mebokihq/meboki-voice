@@ -3,7 +3,7 @@ import AppKit
 import MebokiVoiceCore
 import SwiftUI
 
-/// `MebokiVoice --settings-demo <pane> [--dark]`, `--whats-new-demo [--from <v>|--from-none]`, `--onboarding-demo <step> [--no-mic|--mic-off] [--untrusted] [--try]` and `--popover-demo [listening|writing|problem] [--dark]`: the
+/// `MebokiVoice --settings-demo <pane> [--dark]`, `--whats-new-demo [--from <v>|--from-none]`, `--onboarding-demo <step> [--no-mic|--mic-off] [--untrusted] [--try] [--apple [--mac-language xx]]` and `--popover-demo [listening|writing|problem] [--dark]`: the
 /// Settings window or the popover with made-up state, no microphone, model or key monitor. With
 /// `MEBOKI_VOICE_SNAPSHOT=<file.png>` the view is drawn into that file and the app quits (design checks).
 @MainActor
@@ -50,6 +50,11 @@ final class UIDemo {
                                                    "access": .access, "try": .tryIt, "done": .done]
             let model = OnboardingModel(pickedModelID: Prefs.model.id)
             model.step = arg(after: "--onboarding-demo").flatMap { steps[$0] } ?? .welcome
+            if args.contains("--apple") {
+                AppleSpeechLanguage.forceRow = true
+                AppleSpeechLanguage.macOverride = arg(after: "--mac-language")
+                model.pickedModelID = Catalog.appleSpeech.id
+            }
             if args.contains("--no-mic") { state.microphone = .notDetermined }
             if args.contains("--mic-off") { state.microphone = .denied }
             if args.contains("--untrusted") { state.accessibilityGranted = false; model.askedForAccess = true }

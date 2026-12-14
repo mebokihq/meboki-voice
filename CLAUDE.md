@@ -6,7 +6,7 @@ Guidance for Claude Code in this repository.
 
 **Meboki Voice**: an open-source (GPL-3.0), local voice-dictation menu-bar app for macOS (Apple Silicon, macOS 14+).
 Hold a key (fn by default), talk, let go: the audio is transcribed on the Mac (Parakeet through FluidAudio, Whisper
-through WhisperKit) and the text is pasted into the app that was focused when the key went down.
+through WhisperKit, or Apple's `SpeechTranscriber` on macOS 26) and the text is pasted into the app that was focused when the key went down.
 
 It's a sibling of Meboki (`mebokihq/meboki`) and copies code from it (each copied file says so in its header); it
 never links to or imports it.
@@ -15,7 +15,8 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
 
 ## Rules
 
-- **No audio or text leaves the Mac.** The only network use is model downloads from Hugging Face, in official
+- **No audio or text leaves the Mac.** The only network use is model downloads from Hugging Face (and macOS's own
+  download of an Apple Speech language pack, `AssetInventory`), in official
   builds Sparkle's daily GET of the public update feed (`meboki.com/api/voice-appcast.xml`, no system profile), and,
   with a licence key installed, a daily GET of the signed revoked-key list (`meboki.com/api/voice-revoked`).
 - **Licence:** a 7-active-day trial (a day counts when a dictation is inserted), then dictation is locked until a
@@ -50,6 +51,8 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
   `UpdateText`), `WhatsNew` (entries, `decide`: once per version, silent on a fresh install), `Licence/`
   (`LicenceKey`, `RevokedList`, `TrialClock`, `Entitlement`, `LicenceNotices`; adapted from Meboki).
 - `Packages/Engines/Sources/MebokiVoiceEngines`: `ParakeetEngine` (FluidAudio), `WhisperKitEngine`,
+  `AppleSpeechEngine` + `AppleSpeech` (macOS 26 `SpeechAnalyzer`, everything behind `#available`; the built-in
+  `Catalog.appleSpeech` row has no pinned files, `isBuiltIn`; packs cached by `AppleSpeech.refresh()`),
   `AudioFileReader`, `MemoryFootprint`, `Engines.make`.
 - `App/Sources/MebokiVoice`: `AppDelegate` (the dictation loop, popover / menu / Settings wiring, idle unload,
   right-click menu), `AppState` (what the UI shows), `Prefs` (UserDefaults keys; panes bind with `@AppStorage`),

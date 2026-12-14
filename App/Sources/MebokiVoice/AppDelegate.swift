@@ -116,6 +116,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         if engine.isOnDisk { loadModel() }
+        // Apple Speech's language packs are known only after asking macOS (async): load once they show up.
+        store.$installedVersion.dropFirst().receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self, self.engine.model.isBuiltIn, self.engine.isOnDisk, self.state.loadState == .idle else { return }
+                    self.loadModel()
+                }
+            }
+            .store(in: &subs)
         defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil,
                                                                   queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.prefsChanged() }
@@ -217,6 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         state.accessibilityGranted = AX.isTrusted()
         state.microphone = AudioCapture.permission
         state.globeAction = KeyMonitor.globeKeyAction
+        Task { await store.refreshBuiltIn() }
         if settings?.isVisible == true { settingsModel.launchAtLogin = SMAppService.mainApp.status == .enabled }
     }
 

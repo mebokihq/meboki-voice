@@ -289,18 +289,19 @@ struct PopoverView: View {
             .accessibilityLabel("Key mode, \(keyMode == KeyMode.hold.rawValue ? "Hold to talk" : "Toggle")")
 
             Menu {
-                Button("Auto-detect") { actions.setLanguage(nil) }
+                Button(SpokenLanguage.autoTitle(for: state.model)) { actions.setLanguage(nil) }
                 Divider()
                 ForEach(SpokenLanguage.codes(for: state.model), id: \.self) { code in
                     Button(SpokenLanguage.name(code)) { actions.setLanguage(code) }
                 }
             } label: {
-                Tile(symbol: "globe", title: SpokenLanguage.title(state.language), caption: "Language")
+                Tile(symbol: "globe", title: state.language.map(SpokenLanguage.name) ?? SpokenLanguage.autoTitle(for: state.model),
+                     caption: "Language")
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
             .menuIndicator(.hidden)
-            .accessibilityLabel("Language, \(SpokenLanguage.title(state.language))")
+            .accessibilityLabel("Language, \(state.language.map(SpokenLanguage.name) ?? SpokenLanguage.autoTitle(for: state.model))")
         }
     }
 

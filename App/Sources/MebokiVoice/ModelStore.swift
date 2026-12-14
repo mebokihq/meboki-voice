@@ -60,7 +60,8 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
     override init() {
         super.init()
         // Paused downloads from an earlier run: staged files or resume data left behind.
-        for m in Catalog.all where !isInstalled(m) {
+        Task { await refreshBuiltIn() }
+        for m in Catalog.all where !m.isBuiltIn && !isInstalled(m) {
             let dir = stagingDir(m)
             guard FileManager.default.fileExists(atPath: dir.path) else { continue }
             downloads[m.id] = .paused(written: stagedBytes(m) + resumeBytes(m), total: m.downloadBytes)
@@ -82,7 +83,43 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     func isInstalled(_ m: SpeechModel) -> Bool {
         _ = installedVersion
+        if m.isBuiltIn { return AppleSpeech.canRun && AppleSpeech.hasInstalledLanguage }
         return m.isInstalled(in: Self.root)
+    }
+
+    /// Asks macOS again which Apple Speech language packs are installed; views follow when that changed.
+    func refreshBuiltIn() async {
+        guard Catalog.appleSpeechOSReady, downloads[Catalog.appleSpeech.id] == nil else { return }
+        if await AppleSpeech.refresh() { installedVersion += 1 }
+    }
+
+    /// Apple Speech: macOS downloads the language pack for the chosen language (or the Mac's) itself. No pause,
+    /// no SHA-256: it isn't one of our pinned files.
+    private func installBuiltIn(_ m: SpeechModel) {
+        guard downloads[m.id] == nil || { if case .failed = downloads[m.id]! { true } else { false } }() else { return }
+        guard AppleSpeech.canRun else {
+            fail(m, Failure(message: "Apple Speech needs macOS 26 on Apple silicon."))
+            return
+        }
+        downloads[m.id] = .downloading(written: 0, total: 1000)
+        Log.write("download: start \(m.id) language pack")
+        Task {
+            do {
+                try await AppleSpeech.install(language: Prefs.language) { fraction, _ in
+                    Task { @MainActor in
+                        guard case .downloading = self.downloads[m.id] else { return }
+                        self.downloads[m.id] = .downloading(written: Int64(fraction * 1000), total: 1000)
+                    }
+                }
+                await AppleSpeech.refresh()
+                downloads[m.id] = nil
+                installedVersion += 1
+                Log.write("download: installed \(m.id) language pack")
+                onFinish?(m, .success(()))
+            } catch {
+                fail(m, error)
+            }
+        }
     }
 
     func state(_ m: SpeechModel) -> DownloadState? { downloads[m.id] }
@@ -111,6 +148,7 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     /// Starts or resumes the download of `m`. Does nothing while it's already running or being checked.
     func download(_ m: SpeechModel) {
+        if m.isBuiltIn { installBuiltIn(m); return }
         guard tasks[m.id] == nil, downloads[m.id] != .verifying, !isInstalled(m) else { return }
         let have = stagedBytes(m) + resumeBytes(m)
         let needed = m.downloadBytes - have + Self.spaceMargin
@@ -146,7 +184,7 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     /// Pauses a running download; finished files and the current file's resume data stay.
     func pause(_ m: SpeechModel) {
-        guard let task = tasks[m.id], case .downloading(let w, let t) = downloads[m.id] else { return }
+        guard !m.isBuiltIn, let task = tasks[m.id], case .downloading(let w, let t) = downloads[m.id] else { return }
         pausing.insert(m.id)
         tasks[m.id] = nil
         downloads[m.id] = .paused(written: w, total: t)
@@ -167,6 +205,11 @@ final class ModelStore: NSObject, ObservableObject, URLSessionDownloadDelegate {
     /// Discards a paused or failed download (its staged files), or deletes an installed model's files. Refuses
     /// while it downloads or is checked. The caller makes sure it isn't the model in use.
     func delete(_ m: SpeechModel) throws {
+        if m.isBuiltIn {
+            // Language packs belong to macOS; only a failed attempt is cleared.
+            if case .failed = downloads[m.id] { downloads[m.id] = nil; return }
+            throw Failure(message: "Apple Speech is part of macOS.")
+        }
         switch downloads[m.id] {
         case .downloading, .verifying:
             throw Failure(message: "\(m.shortName) is still downloading.")

@@ -6,6 +6,9 @@ public enum EngineKind: String, Codable, Sendable, CaseIterable {
     case parakeet
     /// WhisperKit (Whisper on CoreML).
     case whisperKit
+    /// Apple's `SpeechTranscriber` (macOS 26+), built into the system: no pinned files, macOS installs the
+    /// language pack itself (PLAN D6).
+    case apple
 }
 
 /// The languages a model can transcribe.
@@ -15,12 +18,15 @@ public enum LanguageSupport: Codable, Sendable, Hashable {
     case european25
     /// Whisper: 99 languages.
     case whisper99
+    /// Apple's `SpeechTranscriber`: one language at a time, no detection.
+    case apple
 
     public var count: Int {
         switch self {
         case .english: return 1
         case .european25: return 25
         case .whisper99: return 99
+        case .apple: return Self.appleCodes.count
         }
     }
 
@@ -30,11 +36,16 @@ public enum LanguageSupport: Codable, Sendable, Hashable {
         "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk",
     ]
 
+    /// `SpeechTranscriber.supportedLocales` on macOS 26, by language (en, de, es, fr, it in several regions;
+    /// Japanese, Korean, Portuguese, Mandarin and Cantonese). The engine still asks the system for the locale.
+    public static let appleCodes: Set<String> = ["en", "de", "es", "fr", "it", "ja", "ko", "pt", "zh", "yue"]
+
     public func supports(_ code: String) -> Bool {
         switch self {
         case .english: return code == "en"
         case .european25: return Self.european25Codes.contains(code)
         case .whisper99: return true
+        case .apple: return Self.appleCodes.contains(code)
         }
     }
 }
@@ -71,6 +82,9 @@ public struct SpeechModel: Identifiable, Codable, Sendable, Hashable {
         self.downloadMB = downloadMB
         self.tagline = tagline
     }
+
+    /// Part of macOS: nothing to download from Hugging Face, nothing to delete.
+    public var isBuiltIn: Bool { engine == .apple }
 }
 
 public enum Catalog {
@@ -86,10 +100,23 @@ public enum Catalog {
         id: "whisper-large-v3-turbo", name: "Whisper Large v3 Turbo", shortName: "Whisper Turbo", engine: .whisperKit,
         variant: "openai_whisper-large-v3-v20240930_turbo_632MB", languages: .whisper99, licence: "MIT",
         repo: "argmaxinc/whisperkit-coreml", downloadMB: 616, tagline: "99 languages, accents and noise")
+    /// Apple's on-device `SpeechTranscriber` (macOS 26+, PLAN D6). Not measured with `voice-bench` yet.
+    public static let appleSpeech = SpeechModel(
+        id: "apple-speech", name: "Apple Speech", shortName: "Apple Speech", engine: .apple, variant: "SpeechTranscriber",
+        languages: .apple, licence: "Built into macOS", repo: "", downloadMB: 0, tagline: "Built into macOS 26")
     /// Every model the app offers (PLAN D5, decided 2026-12-09 from the stage-0 benchmark): Parakeet v3 by default,
     /// Parakeet Ultra as the more accurate European row, Whisper Turbo for languages Parakeet doesn't cover.
     /// Whisper Small and Base were measured worse than Parakeet everywhere and no faster, so they aren't offered.
-    public static let all: [SpeechModel] = [parakeetV3, parakeetUltra, whisperTurbo]
+    /// Apple Speech (D6) is listed last; on macOS before 26 its row says it needs macOS 26.
+    public static let all: [SpeechModel] = [parakeetV3, parakeetUltra, whisperTurbo, appleSpeech]
+
+    /// macOS 26 or later: Apple Speech can run (the Mac may still lack the language pack).
+    public static var appleSpeechOSReady: Bool {
+        ProcessInfo.processInfo.isOperatingSystemAtLeast(OperatingSystemVersion(majorVersion: 26, minorVersion: 0, patchVersion: 0))
+    }
+
+    /// The models this Mac can run: `all` without Apple Speech before macOS 26 (the Welcome window's list).
+    public static var available: [SpeechModel] { all.filter { !$0.isBuiltIn || appleSpeechOSReady } }
 
     public static let recommended = parakeetV3
 

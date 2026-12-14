@@ -14,6 +14,7 @@ public enum Engines {
         switch model.engine {
         case .parakeet: return ParakeetEngine(model: model, modelsRoot: modelsRoot)
         case .whisperKit: return WhisperKitEngine(model: model, modelsRoot: modelsRoot)
+        case .apple: return AppleSpeechEngine(model: model)
         }
     }
 }

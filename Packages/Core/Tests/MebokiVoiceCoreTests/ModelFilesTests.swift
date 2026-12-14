@@ -4,7 +4,7 @@ import Testing
 
 @Suite struct ModelFilesTests {
     @Test func everyCatalogModelIsPinned() {
-        for m in Catalog.all {
+        for m in Catalog.all where !m.isBuiltIn {
             #expect(!m.files.isEmpty, "\(m.id) has no pinned files")
             for f in m.files {
                 #expect(f.sha256.count == 64)
@@ -15,6 +15,17 @@ import Testing
             }
             #expect(Set(m.files.map(\.path)).count == m.files.count)
         }
+    }
+
+    @Test func appleSpeechIsBuiltIn() {
+        let m = Catalog.appleSpeech
+        #expect(m.isBuiltIn && m.files.isEmpty && m.downloadBytes == 0)
+        #expect(!m.isInstalled(in: FileManager.default.temporaryDirectory))
+        #expect(Catalog.all.filter(\.isBuiltIn) == [m])
+        #expect(Catalog.available.contains(m) == Catalog.appleSpeechOSReady)
+        #expect(Catalog.available.contains(Catalog.parakeetV3))
+        #expect(m.languages.supports("en") && m.languages.supports("ja") && !m.languages.supports("nl"))
+        #expect(!Catalog.recommended.isBuiltIn)
     }
 
     @Test func sizes() {

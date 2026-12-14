@@ -106,7 +106,7 @@ enum SpokenLanguage {
     static let whisperExtra = ["ar", "zh", "hi", "ja", "ko", "tr", "he", "id", "th", "vi", "fa", "ms", "ca", "no"]
 
     static func codes(for model: SpeechModel) -> [String] {
-        var codes = Array(LanguageSupport.european25Codes)
+        var codes = Array(model.languages == .apple ? LanguageSupport.appleCodes : LanguageSupport.european25Codes)
         if model.languages == .whisper99 { codes += whisperExtra }
         return codes.sorted { name($0).localizedCaseInsensitiveCompare(name($1)) == .orderedAscending }
     }
@@ -118,4 +118,9 @@ enum SpokenLanguage {
     }
 
     static func title(_ code: String?) -> String { code.map(name) ?? "Auto-detect" }
+
+    /// The "no language chosen" choice: Apple Speech can't detect, it uses the Mac's language.
+    static func autoTitle(for model: SpeechModel) -> String {
+        model.languages == .apple ? "Mac's language" : "Auto-detect"
+    }
 }
