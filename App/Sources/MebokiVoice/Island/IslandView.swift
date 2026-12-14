@@ -35,6 +35,8 @@ struct IslandMessage: Equatable {
 final class IslandLive: ObservableObject {
     @Published var heights: [Double] = LevelMeter().heights()
     @Published var elapsed: TimeInterval = 0
+    /// Live text under Listening (PLAN D7): nil when it's off, "" before the first words.
+    @Published var text: String?
     /// Drives the appear animation.
     @Published var shown = false
 }
@@ -75,6 +77,8 @@ struct IslandView: View {
         switch content {
         case .starting, .listening:
             let on = content == .listening
+            let liveText = on ? live.text : nil
+            VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 12) {
                 Circle()
                     .fill(on ? DS.Island.brand : DS.hudSecondary)
@@ -91,7 +95,19 @@ struct IslandView: View {
                 }
                 IslandKbd(label: "Esc")
             }
+            if let liveText {
+                // One line, its start cut, so the capsule keeps its size while the words come in.
+                Text(liveText.isEmpty ? "…" : liveText)
+                    .font(.system(size: DS.Island.liveTextSize))
+                    .foregroundStyle(liveText.isEmpty ? DS.hudSecondary : DS.hudText)
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 21)
+            }
+            }
             .padding(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 14))
+            .frame(width: liveText == nil ? nil : DS.Island.liveTextWidth)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(on ? "Listening. Esc cancels." : "Starting the microphone")
         case .loading(let model):

@@ -20,6 +20,7 @@ enum Prefs {
         static let showInMenuBar = "showInMenuBar"
         static let sounds = "sounds"
         static let showIsland = "showIsland"
+        static let liveText = "liveText"
         static let model = "modelID"
         static let idleUnloadMinutes = "idleUnloadMinutes"
         static let inputDevice = "inputDeviceUID"
@@ -55,6 +56,7 @@ enum Prefs {
             Key.showInMenuBar: true,
             Key.sounds: true,
             Key.showIsland: true,
+            Key.liveText: false,
             Key.model: Catalog.recommended.id,
             Key.idleUnloadMinutes: 15,
             Key.stopAfterSilence: 0.0,
@@ -97,6 +99,8 @@ enum Prefs {
     }
     /// The island under the menu bar while dictating. Problems (no microphone, no model) show even when off.
     static var showIsland: Bool { d.bool(forKey: Key.showIsland) }
+    /// Live text under Listening (PLAN D7); only with the island on.
+    static var liveText: Bool { showIsland && d.bool(forKey: Key.liveText) }
     static var model: SpeechModel {
         get { d.string(forKey: Key.model).flatMap(Catalog.model(id:)) ?? Catalog.recommended }
         set { d.set(newValue.id, forKey: Key.model) }

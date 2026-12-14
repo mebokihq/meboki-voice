@@ -54,14 +54,16 @@ final class IslandPanel {
         meter.reset()
         live.heights = meter.heights()
         live.elapsed = 0
+        live.text = nil
         startedAt = nil
         present(.starting)
     }
 
-    /// The first samples arrived: the wave and the clock run from now.
-    func showListening() {
+    /// The first samples arrived: the wave and the clock run from now. `liveText` reserves the live-text line.
+    func showListening(liveText: Bool = false) {
         startedAt = Date()
         live.elapsed = 0
+        live.text = liveText ? "" : nil
         present(.listening)
         clockTimer?.invalidate()
         clockTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
@@ -77,6 +79,12 @@ final class IslandPanel {
         guard content == .listening else { return }
         meter.push(rms: rms)
         live.heights = meter.heights()
+    }
+
+    /// The newest words while listening (PLAN D7); shown only when Listening reserved the line.
+    func liveText(_ line: String) {
+        guard content == .listening, live.text != nil, !line.isEmpty else { return }
+        live.text = line
     }
 
     func showLoading(model: String) { present(.loading(model: model)) }

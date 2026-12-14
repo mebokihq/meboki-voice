@@ -1,12 +1,14 @@
 import AppKit
+import MebokiVoiceCore
 
 /// `MebokiVoice --island-demo [state]`: shows the island's states one after another with a made-up wave, or one
-/// state held (starting, listening, loading, writing, inserted, nothing, copied, password, mic, model). Quits after
+/// state held (starting, listening, live, loading, writing, inserted, nothing, copied, password, mic, model). Quits after
 /// the last state.
 @MainActor
 final class IslandDemo {
     private let island = IslandPanel()
     private var levelTimer: Timer?
+    private var wordTimer: Timer?
     private var t = 0.0
 
     func run() {
@@ -15,7 +17,8 @@ final class IslandDemo {
         let steps: [(String, TimeInterval, () -> Void)] = [
             ("starting", 0.8, { self.island.showStarting(target: nil) }),
             ("listening", 4, { self.island.showListening(); self.startLevels() }),
-            ("loading", 1.2, { self.stopLevels(); self.island.showLoading(model: "Parakeet v3") }),
+            ("live", 5, { self.island.showListening(liveText: true); self.startLevels(); self.startWords() }),
+            ("loading", 1.2, { self.stopLevels(); self.stopWords(); self.island.showLoading(model: "Parakeet v3") }),
             ("writing", 1.2, { self.island.showWriting(model: "Parakeet v3") }),
             ("inserted", 3, { self.island.showInserted(words: 17, seconds: 0.36) }),
             ("nothing", 3, { self.island.showMessage(IslandMessage(kind: .info, title: "Didn't hear anything",
@@ -70,6 +73,24 @@ final class IslandDemo {
                 self.island.level(Float(pow(10, db / 20)))
             }
         }
+    }
+
+    /// Words arriving as they would from the previews, about three a second.
+    private func startWords() {
+        let words = "Hi Maya, thanks for the notes. I moved our call to Thursday at ten so we have time to read the draft first."
+            .split(separator: " ")
+        var n = 0
+        wordTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                n = min(n + 1, words.count)
+                self.island.liveText(LiveText.line(words.prefix(n).joined(separator: " "), cutAtStart: false))
+            }
+        }
+    }
+
+    private func stopWords() {
+        wordTimer?.invalidate()
+        wordTimer = nil
     }
 
     private func stopLevels() {

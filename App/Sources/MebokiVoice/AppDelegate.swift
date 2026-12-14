@@ -53,6 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var recordStart: Date?
     private var micLiveAfter: TimeInterval?
     private var maxTimer: Timer?
+    /// Live-text previews while listening (PLAN D7); the final transcription waits for the one in flight.
+    private var liveTask: Task<Void, Never>?
     private var accessTimer: Timer?
     private var idleTimer: Timer?
     /// The setting the idle timer was scheduled with.
@@ -427,7 +429,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.micLiveAfter = Date().timeIntervalSince(started)
             if Prefs.sounds { NSSound(named: "Tink")?.play() }
             // Listening shows only once the mic is live (PLAN §9: first words cut off).
-            if self.island.isVisible, self.island.content == .starting { self.island.showListening() }
+            if self.island.isVisible, self.island.content == .starting { self.island.showListening(liveText: Prefs.liveText) }
         }
         capture.onLevel = { [weak self] level in
             guard let self, self.recordStart == started else { return }
@@ -463,6 +465,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         // Load now if the model was unloaded, so it's ready by key-up.
         if state.loadState != .ready && state.loadState != .loading { loadModel() }
+        if Prefs.liveText && !toOnboarding { startLiveText(started: started) }
+    }
+
+    /// Live text (PLAN D7, `LiveText`): while this recording runs, transcribe its newest seconds with the
+    /// dictation's engine, one preview at a time, and show the last words in the island. Only shown: never
+    /// inserted, kept or logged. Skipped while the model is still loading, so a preview never starts a load.
+    private func startLiveText(started: Date) {
+        liveTask?.cancel()
+        let engine = self.engine
+        let language = Prefs.language.flatMap { engine.model.languages.supports($0) ? $0 : nil }
+        let options = Prefs.cleanup(language: Prefs.language)
+        liveTask = Task { [weak self] in
+            var last: Double?
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(LiveText.pause))
+                guard !Task.isCancelled, let self, self.recordStart == started else { return }
+                guard self.state.loadState == .ready, self.island.content == .listening else { continue }
+                let (samples, recorded) = self.capture.tail(seconds: LiveText.window)
+                guard LiveText.shouldRun(recordedSeconds: recorded, lastPreviewSeconds: last) else { continue }
+                last = recorded
+                guard let t = try? await engine.transcribe(samples: samples, language: language),
+                      !Task.isCancelled, self.recordStart == started else { continue }
+                let cleaned = TextCleanup.process(t.text, samples: samples, options: options)
+                self.island.liveText(LiveText.line(cleaned, cutAtStart: recorded > LiveText.window))
+            }
+        }
     }
 
     /// Hold mode waits past the slip threshold before showing the island; Toggle and clicks show it at once.
@@ -473,7 +501,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let show = { [weak self] in
             guard let self, self.recordStart == started else { return }
             self.island.showStarting(target: target)
-            if self.micLiveAfter != nil { self.island.showListening() }
+            if self.micLiveAfter != nil { self.island.showListening(liveText: Prefs.liveText) }
         }
         if Prefs.keyMode == .toggle || startedByClick {
             show()
@@ -486,6 +514,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func cancel(reason: String) {
         islandTimer?.invalidate()
+        liveTask?.cancel()
+        liveTask = nil
         island.hide()
         maxTimer?.invalidate()
         _ = capture.stop()
@@ -504,6 +534,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         maxTimer?.invalidate()
         let keyUp = Date()
         let samples = capture.stop()
+        let preview = liveTask
+        preview?.cancel()
+        liveTask = nil
         let seconds = Double(samples.count) / speechSampleRate
         let micDelay = micLiveAfter
         recordStart = nil
@@ -530,6 +563,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let language = Prefs.language.flatMap { engine.model.languages.supports($0) ? $0 : nil }
         Task { [weak self] in
             do {
+                // One transcription at a time per engine: let a live-text preview in flight finish first.
+                await preview?.value
                 let t = try await engine.transcribe(samples: samples, language: language)
                 self?.deliver(t, samples: samples, target: target, keyUp: keyUp, micDelay: micDelay)
             } catch {

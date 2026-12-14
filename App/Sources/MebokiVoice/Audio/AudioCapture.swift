@@ -59,6 +59,13 @@ final class AudioCapture {
         self.engine = engine
     }
 
+    /// The newest `seconds` of the recording so far (for the island's live text) and the recording's length.
+    func tail(seconds: Double) -> (samples: [Float], recordedSeconds: Double) {
+        lock.lock(); defer { lock.unlock() }
+        let n = min(samples.count, Int(seconds * speechSampleRate))
+        return (Array(samples.suffix(n)), Double(samples.count) / speechSampleRate)
+    }
+
     /// Stops recording and returns everything recorded since `start`.
     func stop() -> [Float] {
         if let engine {

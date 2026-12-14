@@ -219,6 +219,10 @@ extension DS {
         /// Meboki §5.6: min height 48, width 380…580 (radius: `DS.Radius.island`).
         static let minWidth: CGFloat = 380
         static let maxWidth: CGFloat = 580
+        /// Width of the listening island with live text on: fixed, so the capsule doesn't grow with the words.
+        static let liveTextWidth: CGFloat = 500
+        /// The live-text line under Listening.
+        static let liveTextSize: CGFloat = 13.5
         /// Room around the capsule for its shadow (0 18 40 -12 → about 30 down, 28 to the sides).
         static let inset = EdgeInsets(top: 16, leading: 30, bottom: 44, trailing: 30)
     }

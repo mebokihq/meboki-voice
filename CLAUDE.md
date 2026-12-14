@@ -44,7 +44,7 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
   every model file at a pinned Hugging Face commit with size and SHA-256; never edit by hand), `ModelFile` (+
   `isInstalled`, `ByteSize`), `SpeechEngine` protocol, `KeyGesture` (hold / toggle / Esc / shortcut detection),
   `DictationShortcut` (modifier alone, key with ⌃ ⌥ ⌘, or function key), `SilenceStop`, `InsertText`,
-  `WordErrorRate`, `AudioLevel`, `LevelMeter` (island wave, `DictationWords`), `History` (`HistoryKeep`,
+  `WordErrorRate`, `AudioLevel`, `LevelMeter` (island wave, `DictationWords`), `LiveText` (island live-text timing and line, off by default), `History` (`HistoryKeep`,
   `HistoryEntry`, prune / search / by day, `Waveform`), `HallucinationFilter` (sound tags, stock phrases on
   no speech, `speechSeconds`), `TextCleanup` (`process` = filter + `clean`: fillers, repeat glitches and stutters,
   spoken punctuation, Your words; `CleanupOptions`), `UpdateRules` (`UpdateFeed`, `UpdateTiming`, `AppVersion`,

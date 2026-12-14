@@ -13,6 +13,7 @@ struct GeneralPane: View {
     @AppStorage(Prefs.Key.showInMenuBar) private var showInMenuBar = true
     @AppStorage(Prefs.Key.sounds) private var sounds = true
     @AppStorage(Prefs.Key.showIsland) private var showIsland = true
+    @AppStorage(Prefs.Key.liveText) private var liveText = false
     @ObservedObject private var updates = UpdateController.shared
 
     var body: some View {
@@ -81,6 +82,12 @@ struct GeneralPane: View {
                 SettingsDivider()
                 SettingsRow("Show the island", subtitle: "The dark capsule under the menu bar while you talk") {
                     SettingsSwitch(isOn: $showIsland, label: "Show the island")
+                }
+                SettingsDivider()
+                SettingsRow("Show words as you talk",
+                            subtitle: "Live text in the island, written again every moment on this Mac. Uses more power") {
+                    SettingsSwitch(isOn: $liveText, label: "Show words as you talk")
+                        .disabled(!showIsland)
                 }
             }
 
