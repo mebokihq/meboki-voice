@@ -63,6 +63,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var silence = SilenceStop(after: 0)
     private var defaultsObserver: Any?
     private var subs: Set<AnyCancellable> = []
+    /// The trial and the licence key: dictation stops when the trial is over, the rest keeps working.
+    private let licence = LicenceManager.shared
+    /// "Your trial has ended" / "This licence is no longer valid", shown once.
+    private var licenceWindow: TrialEndedWindowController?
+    /// The last "Trial ended" island message from a key press: at most one every few seconds.
+    private var lockedMessageAt: Date?
+    /// False until launch is through; a `meboki-voice://` URL that opens the app waits for it.
+    private var launchFinished = false
+    private var pendingURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Prefs.register()
@@ -116,10 +125,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                                           object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshSystemState() }
         }
+        startLicence()
         startUpdates()
         // After an update (or at any launch) What's new comes up once per version, without taking the keyboard.
         if UpdateController.consumeRelaunch() { Log.write("launch: reopened by the updater") }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.showWhatsNewIfDue() }
+        launchFinished = true
+        let urls = pendingURLs
+        pendingURLs = []
+        for url in urls { handleActivationURL(url) }
         Log.write("launch: model \(engine.model.id) on disk \(engine.isOnDisk), key \(Prefs.shortcut.display) \(Prefs.keyMode.rawValue), globe action \(KeyMonitor.globeKeyAction)")
     }
 
@@ -347,6 +361,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func start() {
         guard !isWriting, !state.isRecording else { gesture.reset(); startedByClick = false; return }
+        guard licence.canDictate else {
+            gesture.reset()
+            startedByClick = false
+            dictationLocked()
+            return
+        }
         if let owner = micTestOwner {
             micTest(false, for: owner)
             if owner == .onboarding { onboardingModel.micTestEnded = true }
@@ -558,7 +578,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if Prefs.showIsland { island.showInserted(words: words, seconds: took) } else { island.hide(animated: false) }
         }
         // A password field was active: what was said may be a secret, so it isn't kept (PLAN §6.2 step 6).
-        if !secure { remember(text.trimmingCharacters(in: .whitespaces), samples: samples, app: target) }
+        if !secure {
+            remember(text.trimmingCharacters(in: .whitespaces), samples: samples, app: target)
+            licence.recordDictation()
+            showTrialMessageIfDue()
+        }
         Log.write(String(format: "dictation: %.1f s audio, mic live after %@, transcribe %.3f s, key-up → %@ %.3f s, %d words, app %@",
                          t.audioSeconds, micDelay.map { String(format: "%.3f s", $0) } ?? "?",
                          t.processingSeconds, outcome, Date().timeIntervalSince(keyUp), words,
@@ -614,6 +638,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .writing: status.state = .writing; return
         case .idle: break
         }
+        if !licence.canDictate { status.state = .locked; return }
         let m = engine.model
         if let d = store.state(m), !store.isInstalled(m) {
             if case .failed = d { status.state = .error } else { status.state = .loading }
@@ -649,6 +674,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             },
             setLanguage: { code in Prefs.language = code },
             showUpdate: { [weak self] in self?.showUpdate() },
+            buy: { [weak self] in
+                self?.popover.hide(animated: false)
+                NSWorkspace.shared.open(LicenceManager.buyURL(source: .popover))
+            },
+            openLicence: { [weak self] in self?.showLicence(source: .popover) },
             quit: { NSApp.terminate(nil) })
     }
 
@@ -852,6 +882,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Task { _ = await AudioCapture.requestPermission(); self.state.microphone = AudioCapture.permission }
             }
             Log.write("onboarding: done at step \(self.onboardingModel.step)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.showLicenceWindowIfDue() }
         }
         return controller
     }
@@ -895,9 +926,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if problems { menu.addItem(.separator()) }
 
+        if !licence.canDictate {
+            menu.addItem(action("Buy a Licence…") { NSWorkspace.shared.open(LicenceManager.buyURL(source: .menu)) })
+            menu.addItem(action("Enter Licence Key…") { [weak self] in self?.showLicence(source: .menu) })
+            menu.addItem(.separator())
+        }
         let verb = Prefs.keyMode == .hold ? "hold" : "press"
         let start = action(state.isRecording ? "Stop Dictation" : "Start Dictation",
-                           enabled: state.phase != .writing) { [weak self] in self?.toggleByClick() }
+                           enabled: state.phase != .writing && (licence.canDictate || state.isRecording)) { [weak self] in self?.toggleByClick() }
         start.attributedTitle = Self.titleWithHint(state.isRecording ? "Stop Dictation" : "Start Dictation",
                                                    hint: "\(verb) \(state.shortcut.display)")
         menu.addItem(start)
@@ -945,9 +981,183 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if Log.isOn {
             menu.addItem(action("Show Log") { NSWorkspace.shared.activateFileViewerSelecting([Log.url]) })
         }
+        #if DEBUG
+        menu.addItem(licenceDebugMenu(action))
+        #endif
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Meboki Voice", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
+
+    // MARK: Licence
+
+    private func startLicence() {
+        licence.transitions.receive(on: DispatchQueue.main)
+            .sink { [weak self] t in
+                guard let self else { return }
+                self.updateStatus()
+                // Activated while locked: say so where the user is.
+                if !t.from.canDictate, t.to.canDictate {
+                    self.licenceWindow?.close()
+                    if case .licensed = t.to {
+                        self.island.showMessage(IslandMessage(kind: .success, symbol: "checkmark.seal.fill",
+                                                              title: String(localized: "Meboki Voice is licensed"),
+                                                              detail: String(localized: "Thanks! Dictation is back on.")),
+                                                duration: 4, target: NSWorkspace.shared.frontmostApplication)
+                    }
+                }
+                if !t.to.canDictate { DispatchQueue.main.async { self.showLicenceWindowIfDue() } }
+            }
+            .store(in: &subs)
+        licence.objectWillChange.receive(on: DispatchQueue.main)
+            .sink { [weak self] in DispatchQueue.main.async { self?.updateStatus() } }
+            .store(in: &subs)
+        licence.start()
+        // After What's new had its moment at launch.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in self?.showLicenceWindowIfDue() }
+    }
+
+    /// The key went down while dictation is locked: the window once, then a short island message.
+    private func dictationLocked() {
+        if showLicenceWindowIfDue() { return }
+        if let at = lockedMessageAt, Date().timeIntervalSince(at) < 3 { return }
+        lockedMessageAt = Date()
+        let revoked: Bool
+        if case .locked(let r) = licence.entitlement { revoked = r != .trialEnded } else { revoked = false }
+        let message = revoked
+            ? IslandMessage(kind: .warning, symbol: "exclamationmark.triangle.fill",
+                            title: String(localized: "Licence no longer valid"),
+                            detail: String(localized: "Dictation is paused. Questions: \(LicenceManager.supportEmail)"),
+                            actionTitle: String(localized: "Licence"))
+            : IslandMessage(kind: .warning, symbol: "lock.fill", title: String(localized: "Trial ended"),
+                            detail: String(localized: "Dictation needs a licence. History and Paste last still work."),
+                            actionTitle: String(localized: "Unlock"))
+        island.showMessage(message, action: { [weak self] in self?.showLicence(source: .lockedKey) },
+                           duration: 5, target: NSWorkspace.shared.frontmostApplication)
+        Log.write("licence: dictation refused (\(LicenceManager.describe(licence.entitlement)))")
+    }
+
+    /// Shows the one-time window when it is due (trial over, or the key revoked or expired). Returns true when shown.
+    @discardableResult
+    private func showLicenceWindowIfDue() -> Bool {
+        guard launchFinished, licenceWindow?.isVisible != true else { return licenceWindow?.isVisible == true }
+        let busy = !Prefs.onboardingDone || onboarding?.isVisible == true
+        guard let notice = LicenceNotices.windowNotice(entitlement: licence.entitlement, kid: licence.storedKid,
+                                                       flags: Prefs.licenceFlags, onboardingBusy: busy) else { return false }
+        Prefs.licenceFlags = Prefs.licenceFlags.marking(notice)
+        let variant: LicenceNoticeVariant
+        switch notice {
+        case .trialEnded: variant = .trialEnded
+        case .revoked: variant = .revoked
+        case .expired: variant = .expired
+        }
+        let w = TrialEndedWindowController(variant: variant, shortcut: Prefs.shortcut.display, actions: LicenceNoticeActions(
+            buy: { NSWorkspace.shared.open(LicenceManager.buyURL(source: .trialEnded)) },
+            enterKey: { [weak self] in self?.showLicence(source: .trialEnded) },
+            notNow: {}))
+        w.onClose = { [weak self] in DispatchQueue.main.async { self?.licenceWindow = nil } }
+        licenceWindow = w
+        island.hide(animated: false)
+        w.show()
+        Log.write("licence: \(variant) window shown")
+        return true
+    }
+
+    /// The 2-days-left or last-day message, once each, after the "Inserted" state has faded.
+    private func showTrialMessageIfDue() {
+        let busy = !Prefs.onboardingDone || onboarding?.isVisible == true
+        guard let message = LicenceNotices.trialMessageDue(entitlement: licence.entitlement, daysLeft: licence.trialDaysLeft,
+                                                           todayCounted: licence.trialTodayCounted,
+                                                           flags: Prefs.licenceFlags, onboardingBusy: busy) else { return }
+        Prefs.licenceFlags = Prefs.licenceFlags.marking(message)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { [weak self] in
+            guard let self, self.state.phase == .idle else { return }
+            let m: IslandMessage
+            switch message {
+            case .twoDaysLeft:
+                m = IslandMessage(kind: .info, symbol: "clock", title: String(localized: "2 days of the trial left"),
+                                  detail: String(localized: "Only days you dictate count. After that, dictation needs a licence."),
+                                  actionTitle: String(localized: "Details"))
+            case .lastDay:
+                m = IslandMessage(kind: .info, symbol: "clock", title: String(localized: "Last day of the trial"),
+                                  detail: String(localized: "From tomorrow, dictation needs a licence."),
+                                  actionTitle: String(localized: "Details"))
+            }
+            self.island.showMessage(m, action: { [weak self] in self?.showLicence(source: message.buySource) }, duration: 8)
+            Log.write("licence: \(message) message shown")
+        }
+    }
+
+    /// Opens Settings on the Licence pane; `source` goes on its Buy link until it is opened another way.
+    private func showLicence(source: BuySource? = nil) {
+        settingsModel.buySource = source
+        showSettings(.licence)
+    }
+
+    private static let maxActivationKeyLength = 2_000
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where url.scheme?.lowercased() == "meboki-voice" {
+            if launchFinished { handleActivationURL(url) } else { pendingURLs.append(url) }
+        }
+    }
+
+    /// `meboki-voice://activate?key=…`, from the purchase page. The URL is untrusted input: only the `activate`
+    /// host with one `key` parameter of a sane length is read. The result shows in Settings › Licence. A different
+    /// working licence is never replaced by a link: the key goes into the field and the user presses Activate.
+    private func handleActivationURL(_ url: URL) {
+        guard url.host?.lowercased() == "activate",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              let key = items.first(where: { $0.name == "key" })?.value, !key.isEmpty,
+              key.count <= Self.maxActivationKeyLength else {
+            Log.write("licence: ignored a meboki-voice:// URL that isn't a valid activation link")
+            return
+        }
+        let model = settingsModel
+        if let current = licence.licence, case .success(let new) = LicenceKey.verify(key), new.kid != current.kid,
+           !new.isExpired(now: Date()) {
+            Log.write("licence: activation link for another key; asked first")
+            model.licenceKeyDraft = key
+            model.licenceError = nil
+            model.licenceNote = LicenceText.replaceNote
+            showLicence()
+            return
+        }
+        let quiet = !Prefs.onboardingDone || onboarding?.isVisible == true
+        model.licenceNote = nil
+        switch licence.activate(key) {
+        case .success(let info):
+            model.licenceKeyDraft = ""
+            model.licenceError = nil
+            if quiet { Log.write("licence: activated by link during onboarding"); return }
+            showLicence()
+            model.showToast(.success, String(localized: "Licensed to \(info.email)"))
+        case .failure(let error):
+            Log.write("licence: activation by URL failed (\(error))")
+            model.licenceKeyDraft = key
+            model.licenceError = error.message
+            if !quiet { showLicence() }
+        }
+    }
+
+    #if DEBUG
+    /// Right-click › Licence (debug): move the trial without waiting days.
+    private func licenceDebugMenu(_ action: (String, String, Bool, Bool, @escaping () -> Void) -> NSMenuItem) -> NSMenuItem {
+        let item = NSMenuItem(title: "Licence (debug)", action: nil, keyEquivalent: "")
+        let sub = NSMenu()
+        sub.addItem(action("Trial +1 Day (\(licence.trialDaysUsed)/7 used)", "", false, true) { [weak self] in self?.licence.debugAddTrialDay() })
+        sub.addItem(action("Trial at 2 Days Left (today counted)", "", false, true) { [weak self] in
+            self?.licence.debugSetTrial(pastDays: 5, today: true)
+        })
+        sub.addItem(action("Trial on Last Day (today counted)", "", false, true) { [weak self] in
+            self?.licence.debugSetTrial(pastDays: 6, today: true)
+        })
+        sub.addItem(action("End Trial", "", false, true) { [weak self] in self?.licence.debugEndTrial() })
+        sub.addItem(action("Reset Trial and Notice Flags", "", false, true) { [weak self] in self?.licence.debugResetTrial() })
+        sub.addItem(action("Reset Notice Flags", "", false, true) { [weak self] in self?.licence.debugResetNotices() })
+        item.submenu = sub
+        return item
+    }
+    #endif
 
     // MARK: Updates (from Meboki's AppDelegate)
 

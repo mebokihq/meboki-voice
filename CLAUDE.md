@@ -15,8 +15,12 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
 
 ## Rules
 
-- **No audio or text leaves the Mac.** The only network use is model downloads from Hugging Face and, in official
-  builds only, Sparkle's daily GET of the public update feed (`meboki.com/api/voice-appcast.xml`, no system profile).
+- **No audio or text leaves the Mac.** The only network use is model downloads from Hugging Face, in official
+  builds Sparkle's daily GET of the public update feed (`meboki.com/api/voice-appcast.xml`, no system profile), and,
+  with a licence key installed, a daily GET of the signed revoked-key list (`meboki.com/api/voice-revoked`).
+- **Licence:** a 7-active-day trial (a day counts when a dictation is inserted), then dictation is locked until a
+  `MEBOKI-VOICE-` key is added; History, Paste last, Settings and models keep working. Keys are checked offline
+  (Ed25519, public keys in `Licence.swift`). The app never shows a price.
 - **An idle app never holds the microphone.** `AudioCapture` starts at key-down and stops at key-up.
 - **Never log what was said**: logs carry word counts and timings only.
 - **Insert only into the app that had focus at key-down.** If focus moved, copy instead. If secure input is on,
@@ -43,7 +47,8 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
   `HistoryEntry`, prune / search / by day, `Waveform`), `HallucinationFilter` (sound tags, stock phrases on
   no speech, `speechSeconds`), `TextCleanup` (`process` = filter + `clean`: fillers, repeat glitches and stutters,
   spoken punctuation, Your words; `CleanupOptions`), `UpdateRules` (`UpdateFeed`, `UpdateTiming`, `AppVersion`,
-  `UpdateText`), `WhatsNew` (entries, `decide`: once per version, silent on a fresh install).
+  `UpdateText`), `WhatsNew` (entries, `decide`: once per version, silent on a fresh install), `Licence/`
+  (`LicenceKey`, `RevokedList`, `TrialClock`, `Entitlement`, `LicenceNotices`; adapted from Meboki).
 - `Packages/Engines/Sources/MebokiVoiceEngines`: `ParakeetEngine` (FluidAudio), `WhisperKitEngine`,
   `AudioFileReader`, `MemoryFootprint`, `Engines.make`.
 - `App/Sources/MebokiVoice`: `AppDelegate` (the dictation loop, popover / menu / Settings wiring, idle unload,
@@ -63,7 +68,10 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
   update), `Updates/UpdateController` (Sparkle, copied from Meboki without the popup badge: on only when Info.plist has
   `SUFeedURL` + `SUPublicEDKey`; a found version is a green dot on the icon, a popover row and Settings › General ›
   Updates, never a window over another app; automatic install off by default, waits for a quiet moment),
-  `WhatsNew/WhatsNewWindow` (after an update, once per version; right-click › What's New…), `Log`.
+  `WhatsNew/WhatsNewWindow` (after an update, once per version; right-click › What's New…), `Licence/`
+  (`LicenceManager`, `LicenceStore`, `TrialStore` (Keychain `com.meboki.voice.trial`), `TrialEndedWindow`,
+  `LicencePane`; DEBUG `--trial-ended-demo`, `--licence-state <state>`, right-click › Licence (debug);
+  `meboki-voice://activate?key=` in Info.plist), `Log`.
 - `App/WhatsNew/whatsnew.json`: hand-written per release, newest first (`Scripts/check-whats-new.py`). `App/Art/`:
   `AppIcon.svg`, `dmg-background.svg` and their rendered files (`Scripts/make-art.sh`, outputs committed).
 - Releases (`docs/releasing.md`): `Scripts/release.sh <version> <build> [--publish]` (Developer ID build with the

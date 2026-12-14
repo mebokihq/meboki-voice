@@ -26,6 +26,14 @@ final class UIDemo {
         state.loadState = .ready
         state.addRecent("The meeting moved to Thursday at ten, can you update the invite?")
         state.addRecent("Book the train for Friday morning.")
+        forceLicence(arg(after: "--licence-state") ?? "trial")
+
+        if args.contains("--trial-ended-demo") {
+            let variant: LicenceNoticeVariant = args.contains("--revoked") ? .revoked : args.contains("--expired") ? .expired : .trialEnded
+            let view = TrialEndedView(variant: variant, shortcut: "fn", actions: LicenceNoticeActions(notNow: { NSApp.terminate(nil) }))
+            show(AnyView(view), size: NSSize(width: TrialEndedWindowController.width, height: TrialEndedView.height(variant)))
+            return
+        }
 
         if args.contains("--whats-new-demo") {
             // `--whats-new-demo [--from <version>|--from-none]`: the window with the shipped App/WhatsNew content.
@@ -76,6 +84,36 @@ final class UIDemo {
                 .frame(width: SettingsWindowController.defaultSize.width, height: SettingsWindowController.defaultSize.height)
             show(AnyView(view), size: SettingsWindowController.defaultSize)
         }
+    }
+
+    /// `--licence-state trialFresh|trial|twoDays|lastDay|locked|licensed|revoked` (default `trial`, 3 days used): the
+    /// licence state the demo shows. Nothing is read from or written to the real trial or key.
+    private func forceLicence(_ name: String) {
+        let cal = Calendar.licenceDays
+        let now = Date()
+        func clock(past: Int, today: Bool) -> TrialClock {
+            var days = (0..<past).map { TrialClock.dayString(now.addingTimeInterval(-Double($0 + 1) * 86_400), calendar: cal) }
+            if today { days.append(TrialClock.dayString(now, calendar: cal)) }
+            return TrialClock(days: days, lastSeen: TrialClock.dayString(now, calendar: cal))
+        }
+        let info = LicenceInfo(kid: "DEMO", email: "sam@example.com", type: .personal, seats: 1,
+                               issued: now.addingTimeInterval(-3 * 86_400), expires: nil, key: "MEBOKI-VOICE-eyJ2IjoxLCJwcm9kIjoidm9pY2UifQ.demo")
+        let trial: TrialClock
+        let entitlement: Entitlement
+        switch name {
+        case "trialFresh": trial = clock(past: 0, today: false)
+        case "twoDays": trial = clock(past: 5, today: true)
+        case "lastDay": trial = clock(past: 6, today: true)
+        case "locked", "revoked": trial = clock(past: 7, today: false)
+        default: trial = clock(past: 3, today: false)
+        }
+        switch name {
+        case "licensed": entitlement = .licensed(info)
+        case "locked": entitlement = .locked(.trialEnded)
+        case "revoked": entitlement = .locked(.revoked)
+        default: entitlement = .trial(daysLeft: trial.daysLeft(now: now, calendar: cal))
+        }
+        LicenceManager.shared.debugForce(entitlement, trial: trial)
     }
 
     /// Made-up dictations for `--settings-demo history` (no audio files: the play buttons show disabled).

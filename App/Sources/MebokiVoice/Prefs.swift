@@ -36,6 +36,11 @@ enum Prefs {
         static let yourWords = "yourWords"
         /// The Welcome window was finished or closed by the user (design_code.md §7).
         static let onboardingDone = "onboardingDone"
+        /// Licence notices, each shown once (`LicenceNoticeFlags`).
+        static let trialEndNoticeShown = "trialEndNoticeShown"
+        static let lastDayNoticeShown = "lastDayNoticeShown"
+        static let twoDaysNoticeShown = "twoDaysNoticeShown"
+        static let revokedNoticeShownKid = "revokedNoticeShownKid"
     }
 
     private static var d: UserDefaults { .standard }
@@ -126,6 +131,22 @@ enum Prefs {
                        spokenPunctuation: d.bool(forKey: Key.spokenPunctuation),
                        yourWords: yourWords, language: language)
     }
+    /// The one-time licence notices already shown.
+    static var licenceFlags: LicenceNoticeFlags {
+        get {
+            LicenceNoticeFlags(trialEndNoticeShown: d.bool(forKey: Key.trialEndNoticeShown),
+                               lastDayNoticeShown: d.bool(forKey: Key.lastDayNoticeShown),
+                               twoDaysNoticeShown: d.bool(forKey: Key.twoDaysNoticeShown),
+                               revokedNoticeShownKid: d.string(forKey: Key.revokedNoticeShownKid))
+        }
+        set {
+            d.set(newValue.trialEndNoticeShown, forKey: Key.trialEndNoticeShown)
+            d.set(newValue.lastDayNoticeShown, forKey: Key.lastDayNoticeShown)
+            d.set(newValue.twoDaysNoticeShown, forKey: Key.twoDaysNoticeShown)
+            d.set(newValue.revokedNoticeShownKid, forKey: Key.revokedNoticeShownKid)
+        }
+    }
+    static func resetLicenceNotices() { licenceFlags = LicenceNoticeFlags() }
     /// Longest dictation in seconds; recording stops by itself after it.
     static var maxSeconds: TimeInterval { d.double(forKey: Key.maxSeconds) }
 }

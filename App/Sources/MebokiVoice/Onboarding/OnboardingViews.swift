@@ -797,9 +797,33 @@ private struct DonePage: View {
                     }
                 }
             }
+            licenceBox.padding(.top, 16)
             Spacer(minLength: 0)
             SettingsFootnote(symbol: "gearshape", text: "Everything else is in Settings: language, models, microphone.") {
                 Button("Open Settings") { model.actions.openSettings(.general) }.buttonStyle(.dsLinkStrong)
+            }
+        }
+    }
+
+    @ObservedObject private var licence = LicenceManager.shared
+
+    /// The trial, the licence, or the end of the trial (a guide opened again later).
+    private var licenceBox: some View {
+        Box(padding: 0) {
+            switch licence.entitlement {
+            case .licensed(let info):
+                SettingsRow(String(localized: "Licensed to \(info.email)"), subtitle: String(localized: "Thanks for supporting Meboki Voice.")) {
+                    Image(systemName: "checkmark.seal.fill").font(.system(size: 17)).foregroundStyle(DS.ok)
+                }
+            case .trial:
+                SettingsRow(String(localized: "Free for 7 days of dictation"),
+                            subtitle: String(localized: "Only days you dictate count. After that, Meboki Voice needs a licence. No account, no card.")) {
+                    Button("I Have a Key") { model.actions.openSettings(.licence) }.buttonStyle(.ds(.secondary, small: true))
+                }
+            case .locked:
+                SettingsRow(String(localized: "Trial ended"), subtitle: String(localized: "Dictation needs a licence.")) {
+                    Button("See Licence") { model.actions.openSettings(.licence) }.buttonStyle(.ds(.primary, small: true))
+                }
             }
         }
     }

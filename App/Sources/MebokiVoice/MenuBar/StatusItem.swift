@@ -9,7 +9,7 @@ import SwiftUI
 @MainActor
 final class StatusItem: NSObject {
     enum State: Equatable {
-        case idle, loading, listening, writing, error
+        case idle, loading, listening, writing, error, locked
     }
 
     var onLeftClick: (() -> Void)?
@@ -102,6 +102,7 @@ final class StatusItem: NSObject {
         case .listening: symbol = "mic.fill"
         case .writing: symbol = "ellipsis.circle"
         case .error: symbol = "mic.slash"
+        case .locked: symbol = "lock"
         }
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Meboki Voice")
         image?.isTemplate = true
@@ -122,6 +123,7 @@ final class StatusItem: NSObject {
         case .listening: label = "Meboki Voice, listening"
         case .writing: label = "Meboki Voice, writing it down"
         case .error: label = "Meboki Voice, needs attention"
+        case .locked: label = "Meboki Voice, trial ended"
         }
         button.setAccessibilityLabel(hasUpdate ? label + ", update available" : label)
     }

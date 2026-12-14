@@ -57,3 +57,7 @@ newest GitHub release, so a release needs no change to the site. The DMG is `Meb
 The first release (0.1.0) is a fresh install for everyone: the What's new window only records the version then
 (the Welcome window explains the app), so its entry shows only in Sparkle's notes and under What's New… in the
 menu.
+
+## Licence keys in builds
+
+Release builds accept only keys signed with the production key (`LicenceKey.productionPublicKey`). Keys bought with a test card are signed with a separate test key and work only in DEBUG builds (`Scripts/make-app.sh --debug`), so a test purchase never unlocks a release. A DEBUG build also has right-click › Licence (debug) to move the trial (2 days left, last day, ended, reset) and the demos `--trial-ended-demo [--revoked]` and `--licence-state trialFresh|trial|twoDays|lastDay|locked|licensed|revoked` with `--settings-demo licence`, `--popover-demo` and `--onboarding-demo done`.

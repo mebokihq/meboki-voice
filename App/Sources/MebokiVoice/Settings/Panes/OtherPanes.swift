@@ -122,6 +122,12 @@ struct PrivacyPane: View {
                     Pill("huggingface.co")
                 }
                 // Official builds only: a build from source has no updater.
+                if LicenceManager.shared.licence != nil {
+                    SettingsDivider()
+                    SettingsRow("Licence check", subtitle: "With a licence, Meboki Voice downloads the public list of refunded keys from meboki.com once a day. Nothing about you or your key is sent.") {
+                        Pill("meboki.com")
+                    }
+                }
                 if updates.isEnabled {
                     SettingsDivider()
                     SettingsRow("Updates", subtitle: UpdateText.privacyDetail(automaticChecks: updates.automaticChecks)) {
@@ -179,9 +185,12 @@ struct AboutPane: View {
                 .font(DS.Font.aboutTagline).foregroundStyle(DS.textSecondary).padding(.top, 4)
             HStack(spacing: 8) {
                 chip(Self.versionText)
-                chip("Free and open source · GPL-3.0")
+                chip("Open source · GPL-3.0")
             }
             .padding(.top, 14)
+            Button(licenceLine) { model.pane = .licence }
+                .buttonStyle(.dsLink)
+                .padding(.top, 8)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 card("Source code", "Read it, build it, improve it") {
                     NSWorkspace.shared.open(URL(string: "https://github.com/mebokihq/meboki-voice")!)
@@ -208,6 +217,18 @@ struct AboutPane: View {
         .padding(.horizontal, 26)
         .padding(.bottom, 24)
         .frame(maxWidth: .infinity)
+    }
+
+    @ObservedObject private var licence = LicenceManager.shared
+
+    /// "Licensed to …", "Trial · 4 days left", "Trial ended".
+    private var licenceLine: String {
+        switch licence.entitlement {
+        case .licensed(let info): String(localized: "Licensed to \(info.email)")
+        case .trial: licence.isLastTrialDay ? String(localized: "Trial · last day")
+            : String(localized: "Trial · \(licence.trialDaysLeft) days left")
+        case .locked(let r): r == .trialEnded ? String(localized: "Trial ended") : String(localized: "Licence no longer valid")
+        }
     }
 
     static var version: String {

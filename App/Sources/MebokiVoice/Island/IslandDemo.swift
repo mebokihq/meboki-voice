@@ -31,6 +31,18 @@ final class IslandDemo {
                                                                actionTitle: "Open System Settings"), action: {}) }),
             ("model", 4, { self.island.showMessage(IslandMessage(kind: .info, title: "No model yet",
                                                                  actionTitle: "Download Parakeet v3"), action: {}) }),
+            ("licence-2days", 4, { self.island.showMessage(IslandMessage(kind: .info, symbol: "clock", title: "2 days of the trial left",
+                                                                         detail: "Only days you dictate count. After that, dictation needs a licence.",
+                                                                         actionTitle: "Details"), action: {}) }),
+            ("licence-lastday", 4, { self.island.showMessage(IslandMessage(kind: .info, symbol: "clock", title: "Last day of the trial",
+                                                                           detail: "From tomorrow, dictation needs a licence.",
+                                                                           actionTitle: "Details"), action: {}) }),
+            ("licence-locked", 4, { self.island.showMessage(IslandMessage(kind: .warning, symbol: "lock.fill", title: "Trial ended",
+                                                                          detail: "Dictation needs a licence. History and Paste last still work.",
+                                                                          actionTitle: "Unlock"), action: {}) }),
+            ("licence-done", 3, { self.island.showMessage(IslandMessage(kind: .success, symbol: "checkmark.seal.fill",
+                                                                        title: "Meboki Voice is licensed",
+                                                                        detail: "Thanks! Dictation is back on.")) }),
         ]
         if let only, let step = steps.first(where: { $0.0 == only }) {
             if only != "starting" { island.showStarting(target: nil) }

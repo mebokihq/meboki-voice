@@ -14,6 +14,9 @@ struct PopoverActions {
     var setLanguage: (String?) -> Void = { _ in }
     /// The "Update available" row: Sparkle's window.
     var showUpdate: () -> Void = {}
+    /// Trial ended: Buy a Licence (checkout in the browser) and Settings › Licence.
+    var buy: () -> Void = {}
+    var openLicence: () -> Void = {}
     var quit: () -> Void = {}
 }
 
@@ -30,20 +33,34 @@ struct PopoverView: View {
     @State private var copiedID: UUID?
     @AppStorage(Prefs.Key.keyMode) private var keyMode = KeyMode.hold.rawValue
     @ObservedObject private var updates = UpdateController.shared
+    @ObservedObject private var licence = LicenceManager.shared
+
+    /// Dictation is locked (trial over, or the key was revoked) and nothing is running.
+    private var locked: Bool { !licence.canDictate && state.phase == .idle }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            if let p = problem, p != .noModel || store.state(state.model) == nil { problemRow(p) }
-            dictationButton
-            tiles
-            modelRow
+            if !locked, let p = problem, p != .noModel || store.state(state.model) == nil { problemRow(p) }
+            if locked { buyButton } else { dictationButton }
+            Group {
+                tiles
+                modelRow
+            }
+            .opacity(locked ? 0.5 : 1)
             recent
             updateRow
             VStack(spacing: 0) {
                 DSSeparator().padding(.bottom, 4)
                 MenuRow(title: "Settings…", shortcut: "⌘,") { actions.openSettings(nil) }
                 MenuRow(title: "Quit Meboki Voice", shortcut: "⌘Q") { actions.quit() }
+            }
+            if let line = trialLine {
+                Button(action: actions.openLicence) {
+                    Text(line).font(DS.Font.caption).foregroundStyle(DS.textSecondary).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens Settings › Licence")
             }
             PrivacyLine(text: "Your voice stays on this Mac").frame(maxWidth: .infinity).padding(.bottom, 2)
         }
@@ -55,6 +72,41 @@ struct PopoverView: View {
     }
 
     private var installed: Bool { store.isInstalled(state.model) }
+
+    // MARK: Licence
+
+    /// "Trial · 4 days left", "Trial · last day", "Trial · 7 days"; nil when licensed or locked.
+    private var trialLine: String? {
+        guard case .trial = licence.entitlement else { return nil }
+        if licence.isLastTrialDay { return String(localized: "Trial · last day") }
+        if licence.trialDaysUsed == 0 { return String(localized: "Trial · 7 days") }
+        let n = licence.trialDaysLeft
+        return n == 1 ? String(localized: "Trial · 1 day left") : String(localized: "Trial · \(n) days left")
+    }
+
+    /// In place of the dictation button while locked.
+    private var buyButton: some View {
+        VStack(spacing: 6) {
+            Button(action: actions.buy) {
+                HStack(spacing: 10) {
+                    Image(systemName: "lock.open.fill").font(.system(size: 15, weight: .semibold))
+                    Text("Buy a Licence").font(.system(size: 13.5, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.brandGradient).dsShadow(DS.primaryShadow))
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the purchase page in your browser")
+            HStack(spacing: 4) {
+                Text("Have a key?").foregroundStyle(DS.textSecondary)
+                Button("Enter it in Settings", action: actions.openLicence).buttonStyle(.dsLink)
+            }
+            .font(DS.Font.caption)
+        }
+    }
 
     private var meterLevel: Double {
         #if DEBUG
@@ -124,6 +176,7 @@ struct PopoverView: View {
             if case .failed = store.state(state.model) { return .dot(DS.catSpelling) }
             return .spinner
         }
+        if locked { return .dot(DS.catSpelling) }
         if state.preparing.contains(state.model.id) || state.loadState == .loading { return .spinner }
         if let p = problem, p.blocks { return .dot(DS.catSpelling) }
         return .dot(DS.ok)
@@ -146,6 +199,10 @@ struct PopoverView: View {
         case .listening: return "Listening · \(name)"
         case .writing: return "Writing it down…"
         case .idle: break
+        }
+        if locked {
+            if case .locked(let r) = licence.entitlement, r != .trialEnded { return String(localized: "Licence no longer valid") }
+            return String(localized: "Trial ended")
         }
         if !installed, let d = store.state(state.model) {
             switch d {

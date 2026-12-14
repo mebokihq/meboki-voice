@@ -30,6 +30,7 @@
 - **The island:** a dark capsule under the menu bar shows the live wave while you talk, then what was inserted. It never takes focus.
 - **Hold to talk or Toggle,** any shortcut (a modifier alone, a key with ⌃ ⌥ ⌘, or a function key), **Esc** cancels.
 - **No account, no telemetry.**
+- **Try it for 7 days,** then a one-time licence keeps dictation on (see [Trial and licence](#trial-and-licence)).
 
 ## Install
 
@@ -91,7 +92,15 @@ Click the menu-bar icon, then the gear (or press ⌘,).
 - Audio is recorded only while the key is held, and turned into text on your Mac. It's never sent anywhere.
 - The microphone is closed whenever you're not dictating.
 - Logs are off by default; when on, they hold timings and word counts, never what you said.
-- The only network use: model downloads from Hugging Face, and in the signed app one update check a day (a plain request for the public list of versions; Settings › General › Updates turns it off).
+- The only network use: model downloads from Hugging Face, in the signed app one update check a day (a plain request for the public list of versions; Settings › General › Updates turns it off), and with a licence one download a day of the public list of refunded keys.
+
+## Trial and licence
+
+The source code is free under GPL-3.0. The signed app from meboki.com has a 7-day trial, counting only days you dictate. Two days before the end and on the last day, the island says so. After that, dictation needs a licence: holding the key no longer opens the microphone, and a window explains once what still works. History (play, copy, search), Paste last (⌃⌥V), Settings and your models keep working, so your recordings stay yours.
+
+A licence is a one-time purchase for one Mac, with no subscription. Buy it from Settings › Licence or the popover; the key (`MEBOKI-VOICE-…`) arrives by email and is activated by its link or by pasting it in Settings › Licence. A key for Meboki, the grammar app, doesn't unlock Meboki Voice.
+
+The key is checked offline on your Mac. No account, no sign-in. With a licence installed, Meboki Voice downloads the public list of refunded keys from meboki.com once a day; nothing about you or your key is sent.
 
 ## Known limits
 

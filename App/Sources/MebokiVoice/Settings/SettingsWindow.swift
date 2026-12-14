@@ -8,7 +8,7 @@ import SwiftUI
 
 /// Settings panes (design_code.md §5), in sidebar order.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, history, models, microphone, text, privacy, about
+    case general, history, models, microphone, text, privacy, licence, about
 
     var id: String { rawValue }
 
@@ -20,6 +20,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .microphone: "Microphone"
         case .text: "Text"
         case .privacy: "Privacy"
+        case .licence: "Licence"
         case .about: "About"
         }
     }
@@ -32,6 +33,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .microphone: "mic"
         case .text: "textformat"
         case .privacy: "lock.shield"
+        case .licence: "key.fill"
         case .about: "info.circle"
         }
     }
@@ -45,6 +47,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .microphone: rgb = 0xFF375F
         case .text: rgb = 0x0A84FF
         case .privacy: rgb = 0x30B850
+        case .licence: rgb = 0x30B0C7
         case .about: rgb = 0x636366
         }
         return Color(nsColor: .hex(rgb))
@@ -64,7 +67,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
                            "Stop after silence", "Silence", "Longest dictation"]
         case .text: ["Filler words", "Spoken punctuation", "Proofread", "Your words"]
         case .privacy: ["Privacy", "Internet", "Recordings and text", "Model downloads", "Logs"]
-        case .about: ["Version", "Source code", "Report an issue", "Acknowledgements", "Licence", "License"]
+        case .licence: ["Licence", "License", "Licence key", "Buy", "Activate", "Trial", "Lost your key"]
+        case .about: ["Version", "Source code", "Report an issue", "Acknowledgements"]
         }
     }
 
@@ -125,6 +129,12 @@ final class SettingsModel: ObservableObject {
     /// The microphone test runs (Settings › Microphone).
     @Published var micTesting = false
     @Published var micLevel: Double = 0
+    /// Settings › Licence: the key being typed or pasted, and the line under it.
+    @Published var licenceKeyDraft = ""
+    @Published var licenceError: String?
+    @Published var licenceNote: String?
+    /// Where the Licence pane was opened from (a trial message, the popover): its Buy button sends this.
+    @Published var buySource: BuySource?
     var actions = SettingsActions()
 
     private var toastHide: DispatchWorkItem?
@@ -220,6 +230,7 @@ struct SettingsRootView: View {
         case .microphone: MicrophonePane(model: model)
         case .text: TextPane()
         case .privacy: PrivacyPane(model: model)
+        case .licence: LicencePane(model: model, licence: LicenceManager.shared)
         case .about: AboutPane(model: model)
         }
     }
