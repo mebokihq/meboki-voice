@@ -11,6 +11,13 @@ struct LicencePane: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject var licence: LicenceManager
     @State private var confirmRemove = false
+    @AppStorage(Prefs.Key.timeSaved) private var savedRaw: Data?
+
+    /// Time saved by dictating, when it is big enough to show (TimeSaved.showFromSeconds).
+    private var saved: TimeSaved? {
+        let t = TimeSaved.decode(savedRaw)
+        return t.shows ? t : nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -57,7 +64,7 @@ struct LicencePane: View {
 
     /// Padding 18, radius 16, a tinted gradient and a 52 pt badge (like the Privacy hero).
     private func card<Extra: View>(symbol: String, badge: [Color], tint: Color, title: String, line: String,
-                                   @ViewBuilder extra: () -> Extra) -> some View {
+                                   note: String? = nil, @ViewBuilder extra: () -> Extra) -> some View {
         HStack(spacing: 16) {
             Circle()
                 .fill(LinearGradient(colors: badge, startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -72,6 +79,14 @@ struct LicencePane: View {
                     .font(DS.Font.link)
                     .foregroundStyle(DS.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let note {
+                    HStack(spacing: 6) {
+                        Image(systemName: "clock.arrow.circlepath").font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(LinearGradient(colors: [DS.brand2, DS.brand], startPoint: .leading, endPoint: .trailing))
+                        Text(note).font(DS.Font.bodySemibold).foregroundStyle(DS.text)
+                    }
+                    .padding(.top, 2)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -94,7 +109,8 @@ struct LicencePane: View {
             line = n == 1 ? String(localized: "\(n) day left · only days you dictate count")
                 : String(localized: "\(n) days left · only days you dictate count")
         }
-        return card(symbol: "sparkles", badge: [DS.brand2, DS.brand], tint: DS.brand, title: String(localized: "Full trial"), line: line) {
+        return card(symbol: "sparkles", badge: [DS.brand2, DS.brand], tint: DS.brand, title: String(localized: "Full trial"), line: line,
+                    note: saved.map { String(localized: "\($0.formatted) saved so far") }) {
             TrialMeter(used: used)
         }
     }
@@ -107,7 +123,8 @@ struct LicencePane: View {
                     badge: bad ? [Color(nsColor: .hex(0xFF8A80)), DS.catSpelling]
                                : [Color(nsColor: .hex(0xA3A3AB)), Color(nsColor: .hex(0x636366))],
                     tint: bad ? DS.catSpelling : DS.textSecondary,
-                    title: bad ? String(localized: "Licence no longer valid") : String(localized: "Trial ended"), line: line) {
+                    title: bad ? String(localized: "Licence no longer valid") : String(localized: "Trial ended"), line: line,
+                    note: bad ? nil : saved.map { String(localized: "You saved \($0.formatted) with Meboki Voice") }) {
             EmptyView()
         }
     }
@@ -119,7 +136,8 @@ struct LicencePane: View {
         if let exp = info.expires { line += String(localized: " · valid until \(Self.format(exp))") }
         if info.sandbox { line += String(localized: " · test purchase, works only in development builds") }
         return card(symbol: "checkmark.seal.fill", badge: [Color(nsColor: .hex(0x5EE08A)), DS.ok], tint: DS.ok,
-                    title: String(localized: "Licensed to \(info.email)"), line: line) { EmptyView() }
+                    title: String(localized: "Licensed to \(info.email)"), line: line,
+                    note: saved.map { String(localized: "Meboki Voice has saved you \($0.formatted) on this Mac") }) { EmptyView() }
     }
 
     private static func format(_ date: Date) -> String {

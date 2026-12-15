@@ -1,5 +1,6 @@
 // Adapted from mebokihq/meboki (App/Sources/Meboki/Licence/TrialEndedWindow.swift): Meboki Voice has no free mode,
 // so the window says dictation is paused and lists what still works; Not Now in place of Continue in Free Mode.
+// The stat band shows time saved (TimeSaved) where Meboki shows its fix count.
 import AppKit
 import MebokiVoiceCore
 import SwiftUI
@@ -21,9 +22,12 @@ struct LicenceNoticeActions {
 struct TrialEndedView: View {
     let variant: LicenceNoticeVariant
     let shortcut: String
+    /// Time saved by dictating; the stat band shows from `TimeSaved.showFromSeconds`, trial-ended variant only.
+    var saved = TimeSaved()
     let actions: LicenceNoticeActions
 
     private var isTrial: Bool { variant == .trialEnded }
+    private var showsBand: Bool { Self.showsBand(variant, saved) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -31,6 +35,7 @@ struct TrialEndedView: View {
                        color: isTrial ? 0x8E8E93 : 0xFF5A5F,
                        title: isTrial ? String(localized: "Your trial has ended") : String(localized: "This licence is no longer valid"),
                        subtitle: subtitle)
+            if showsBand { statBand.padding(.bottom, 12) }
             HStack(alignment: .top, spacing: 12) {
                 column(String(localized: "Still works"), symbol: "checkmark", tint: DS.ok, items: [
                     String(localized: "History: play, copy, search"), String(localized: "Paste last dictation (⌃⌥V)"),
@@ -67,12 +72,41 @@ struct TrialEndedView: View {
             }
         }
         .padding(EdgeInsets(top: 48, leading: 36, bottom: 24, trailing: 36))
-        .frame(width: TrialEndedWindowController.width, height: Self.height(variant), alignment: .topLeading)
+        .frame(width: TrialEndedWindowController.width, height: Self.height(variant, saved), alignment: .topLeading)
         .background(DS.window)
         .ignoresSafeArea()
     }
 
-    static func height(_ variant: LicenceNoticeVariant) -> CGFloat { variant == .trialEnded ? 356 : 390 }
+    static func height(_ variant: LicenceNoticeVariant, _ saved: TimeSaved = TimeSaved()) -> CGFloat {
+        let base: CGFloat = variant == .trialEnded ? 356 : 390
+        return showsBand(variant, saved) ? base + bandHeight + 12 : base
+    }
+
+    private static let bandHeight: CGFloat = 62
+
+    private static func showsBand(_ variant: LicenceNoticeVariant, _ saved: TimeSaved) -> Bool {
+        variant == .trialEnded && saved.shows
+    }
+
+    private var statBand: some View {
+        HStack(spacing: 14) {
+            Text(saved.formatted)
+                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(LinearGradient(colors: [DS.brand2, DS.brand], startPoint: .leading, endPoint: .trailing))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("saved by speaking instead of typing").font(DS.Font.bodySemibold).foregroundStyle(DS.text)
+                Text(TimeSavedText.detail(saved)).font(DS.Font.link).foregroundStyle(DS.textSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: Self.bandHeight)
+        .background(RoundedRectangle(cornerRadius: DS.Radius.group, style: .continuous)
+            .fill(LinearGradient(colors: [DS.brand.opacity(0.12), DS.brand.opacity(0.05)],
+                                 startPoint: .topLeading, endPoint: .bottomTrailing)))
+        .accessibilityElement(children: .combine)
+    }
 
     private var subtitle: String {
         switch variant {
@@ -149,10 +183,11 @@ final class TrialEndedWindowController: NSObject, NSWindowDelegate {
     func close() { window?.close() }
 
     private func makeWindow() -> NSWindow {
-        let view = TrialEndedView(variant: variant, shortcut: shortcut, actions: actions)
+        let saved = Prefs.timeSaved
+        let view = TrialEndedView(variant: variant, shortcut: shortcut, saved: saved, actions: actions)
         let host = FirstClickHostingView(rootView: view)
         host.sizingOptions = []
-        let size = NSSize(width: Self.width, height: TrialEndedView.height(variant))
+        let size = NSSize(width: Self.width, height: TrialEndedView.height(variant, saved))
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                          styleMask: [.titled, .closable, .fullSizeContentView],
                          backing: .buffered, defer: false)
@@ -181,5 +216,13 @@ final class TrialEndedWindowController: NSObject, NSWindowDelegate {
         if NSApp.mainMenu === mainMenu { NSApp.mainMenu = nil }
         AppMenus.windowClosed(window)
         onClose?()
+    }
+}
+
+/// The small line under a time-saved figure: "4,320 words vs typing at 40 wpm".
+enum TimeSavedText {
+    static func detail(_ saved: TimeSaved) -> String {
+        let wpm = Int(TimeSaved.typingWordsPerMinute)
+        return String(localized: "\(saved.words.formatted()) words vs typing at \(wpm) wpm")
     }
 }

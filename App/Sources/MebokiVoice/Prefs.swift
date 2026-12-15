@@ -42,6 +42,8 @@ enum Prefs {
         static let lastDayNoticeShown = "lastDayNoticeShown"
         static let twoDaysNoticeShown = "twoDaysNoticeShown"
         static let revokedNoticeShownKid = "revokedNoticeShownKid"
+        /// Time saved by dictating (`TimeSaved`, JSON): numbers only, never sent. Reset in Settings › Privacy.
+        static let timeSaved = "timeSaved"
     }
 
     private static var d: UserDefaults { .standard }
@@ -151,6 +153,10 @@ enum Prefs {
         }
     }
     static func resetLicenceNotices() { licenceFlags = LicenceNoticeFlags() }
+    static var timeSaved: TimeSaved {
+        get { TimeSaved.decode(d.data(forKey: Key.timeSaved)) }
+        set { d.set(newValue.encoded, forKey: Key.timeSaved) }
+    }
     /// Longest dictation in seconds; recording stops by itself after it.
     static var maxSeconds: TimeInterval { d.double(forKey: Key.maxSeconds) }
 }

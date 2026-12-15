@@ -626,6 +626,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !secure {
             remember(text.trimmingCharacters(in: .whitespaces), samples: samples, app: target)
             licence.recordDictation()
+            // Time saved (TimeSaved): counted for every inserted or copied dictation, trial or licensed.
+            Prefs.timeSaved = Prefs.timeSaved.adding(words: words, spokenSeconds: t.audioSeconds)
             showTrialMessageIfDue()
         }
         Log.write(String(format: "dictation: %.1f s audio, mic live after %@, transcribe %.3f s, key-up → %@ %.3f s, %d words, app %@",
@@ -1117,10 +1119,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) { [weak self] in
             guard let self, self.state.phase == .idle else { return }
             let m: IslandMessage
+            // From 5 minutes saved, the title is the time saved and the trial news moves to the detail (as Meboki's fix count).
+            let saved = Prefs.timeSaved
             switch message {
+            case .twoDaysLeft where saved.shows:
+                m = IslandMessage(kind: .info, symbol: "clock", title: String(localized: "\(saved.formatted) saved so far"),
+                                  detail: String(localized: "2 days of the trial left. Only days you dictate count."),
+                                  actionTitle: String(localized: "Details"))
             case .twoDaysLeft:
                 m = IslandMessage(kind: .info, symbol: "clock", title: String(localized: "2 days of the trial left"),
                                   detail: String(localized: "Only days you dictate count. After that, dictation needs a licence."),
+                                  actionTitle: String(localized: "Details"))
+            case .lastDay where saved.shows:
+                m = IslandMessage(kind: .info, symbol: "clock", title: String(localized: "\(saved.formatted) saved so far"),
+                                  detail: String(localized: "Last day of the trial. From tomorrow, dictation needs a licence."),
                                   actionTitle: String(localized: "Details"))
             case .lastDay:
                 m = IslandMessage(kind: .info, symbol: "clock", title: String(localized: "Last day of the trial"),

@@ -85,6 +85,7 @@ struct PrivacyPane: View {
     @AppStorage(Prefs.Key.log) private var log = false
     @AppStorage(Prefs.Key.historyKeep) private var keepRaw = HistoryKeep.default.rawValue
     @ObservedObject private var updates = UpdateController.shared
+    @AppStorage(Prefs.Key.timeSaved) private var savedRaw: Data?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -135,6 +136,12 @@ struct PrivacyPane: View {
                     }
                 }
                 SettingsDivider()
+                SettingsRow("Time saved", subtitle: timeSavedSubtitle) {
+                    Button("Reset") { Prefs.timeSaved = TimeSaved() }
+                        .buttonStyle(.ds(.secondary, small: true))
+                        .disabled(TimeSaved.decode(savedRaw).words == 0)
+                }
+                SettingsDivider()
                 SettingsRow(leading: {
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Logs").font(DS.Font.bodyMedium).foregroundStyle(DS.text)
@@ -155,6 +162,13 @@ struct PrivacyPane: View {
     }
 
     private var keep: HistoryKeep { HistoryKeep(rawValue: keepRaw) ?? .default }
+
+    /// Settings › Privacy › Time saved: what is kept for the count, and the count itself.
+    private var timeSavedSubtitle: String {
+        let t = TimeSaved.decode(savedRaw)
+        let what = String(localized: "Word count and speaking time only, on this Mac")
+        return t.words == 0 ? what : "\(TimeSaved.format(seconds: t.savedSeconds)) · \(t.words.formatted()) words. \(what)"
+    }
 
     private var recordingsSubtitle: String {
         switch keep {

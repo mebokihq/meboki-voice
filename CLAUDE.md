@@ -48,7 +48,7 @@ Quick start: `swift build --product MebokiVoice && swift test` (always name the 
   `HistoryEntry`, prune / search / by day, `Waveform`), `HallucinationFilter` (sound tags, stock phrases on
   no speech, `speechSeconds`), `TextCleanup` (`process` = filter + `clean`: fillers, repeat glitches and stutters,
   spoken punctuation, Your words; `CleanupOptions`), `UpdateRules` (`UpdateFeed`, `UpdateTiming`, `AppVersion`,
-  `UpdateText`), `WhatsNew` (entries, `decide`: once per version, silent on a fresh install), `Licence/`
+  `UpdateText`), `WhatsNew` (entries, `decide`: once per version, silent on a fresh install), `TimeSaved` (time saved by dictating vs typing at 40 wpm, shown from 5 min: trial messages, trial-ended stat band, Settings › Licence card, Privacy row with Reset; defaults key `timeSaved`, numbers only; DEBUG `--time-saved <min>`), `Licence/`
   (`LicenceKey`, `RevokedList`, `TrialClock`, `Entitlement`, `LicenceNotices`; adapted from Meboki).
 - `Packages/Engines/Sources/MebokiVoiceEngines`: `ParakeetEngine` (FluidAudio), `WhisperKitEngine`,
   `AppleSpeechEngine` + `AppleSpeech` (macOS 26 `SpeechAnalyzer`, everything behind `#available`; the built-in

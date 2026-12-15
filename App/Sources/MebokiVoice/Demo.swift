@@ -27,11 +27,13 @@ final class UIDemo {
         state.addRecent("The meeting moved to Thursday at ten, can you update the invite?")
         state.addRecent("Book the train for Friday morning.")
         forceLicence(arg(after: "--licence-state") ?? "trial")
+        if args.contains("--time-saved") { _ = demoTimeSaved(arg(after: "--time-saved")) }
 
         if args.contains("--trial-ended-demo") {
             let variant: LicenceNoticeVariant = args.contains("--revoked") ? .revoked : args.contains("--expired") ? .expired : .trialEnded
-            let view = TrialEndedView(variant: variant, shortcut: "fn", actions: LicenceNoticeActions(notNow: { NSApp.terminate(nil) }))
-            show(AnyView(view), size: NSSize(width: TrialEndedWindowController.width, height: TrialEndedView.height(variant)))
+            let saved = demoTimeSaved(arg(after: "--time-saved"))
+            let view = TrialEndedView(variant: variant, shortcut: "fn", saved: saved, actions: LicenceNoticeActions(notNow: { NSApp.terminate(nil) }))
+            show(AnyView(view), size: NSSize(width: TrialEndedWindowController.width, height: TrialEndedView.height(variant, saved)))
             return
         }
 
@@ -93,6 +95,16 @@ final class UIDemo {
 
     /// `--licence-state trialFresh|trial|twoDays|lastDay|locked|licensed|revoked` (default `trial`, 3 days used): the
     /// licence state the demo shows. Nothing is read from or written to the real trial or key.
+    /// `--time-saved <minutes>` (default 72): a made-up time saved, put in the registration domain only (never
+    /// written to the stored defaults), so the panes that read `Prefs.timeSaved` show it too.
+    private func demoTimeSaved(_ minutes: String?) -> TimeSaved {
+        let m = Double(minutes ?? "") ?? 72
+        let words = Int(m * 60)  // ~60 words saved per minute at these speeds
+        let t = TimeSaved(words: words, spokenSeconds: Double(words) / 150 * 60, savedSeconds: m * 60)
+        if let data = t.encoded { UserDefaults.standard.register(defaults: [Prefs.Key.timeSaved: data]) }
+        return t
+    }
+
     private func forceLicence(_ name: String) {
         let cal = Calendar.licenceDays
         let now = Date()
