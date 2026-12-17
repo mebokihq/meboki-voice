@@ -1,5 +1,35 @@
 [
   {
+    "version": "0.2.0",
+    "date": "2026-12-17",
+    "highlights": [
+      {
+        "kind": "new",
+        "symbol": "hourglass",
+        "title": "7-day trial, then a licence",
+        "body": "Meboki Voice now has a 7-day trial that counts only the days you dictate; it starts with this update. After it, a one-time licence keeps dictation on. History, Paste last and Settings keep working without one. Buy or add a key in Settings › Licence."
+      },
+      {
+        "kind": "new",
+        "symbol": "text.bubble",
+        "title": "Words as you talk",
+        "body": "Turn on Settings › General › Show words as you talk to see your words in the island while you speak."
+      },
+      {
+        "kind": "new",
+        "symbol": "timer",
+        "title": "Time saved",
+        "body": "Meboki Voice counts how much time speaking saved you over typing at 40 words a minute. See it in Settings › Licence and Settings › Privacy."
+      }
+    ],
+    "items": [
+      {
+        "kind": "new",
+        "text": "On macOS 26, Apple Speech (Apple's built-in speech model) is a fourth choice in Settings › Models."
+      }
+    ]
+  },
+  {
     "version": "0.1.0",
     "date": "2026-12-11",
     "highlights": [
@@ -23,8 +53,14 @@
       }
     ],
     "items": [
-      {"kind": "new", "text": "Three models: Parakeet v3 (fast, 25 European languages), Parakeet Ultra (more accurate), Whisper Large v3 Turbo (99 languages)."},
-      {"kind": "new", "text": "Hold to talk or Toggle, any shortcut, paste or type, and the island under the menu bar while you talk."}
+      {
+        "kind": "new",
+        "text": "Three models: Parakeet v3 (fast, 25 European languages), Parakeet Ultra (more accurate), Whisper Large v3 Turbo (99 languages)."
+      },
+      {
+        "kind": "new",
+        "text": "Hold to talk or Toggle, any shortcut, paste or type, and the island under the menu bar while you talk."
+      }
     ]
   }
 ]
