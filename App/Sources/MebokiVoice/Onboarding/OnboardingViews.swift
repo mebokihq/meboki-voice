@@ -871,6 +871,7 @@ private struct DonePage: View {
                 Button("Open Settings") { model.actions.openSettings(.general) }.buttonStyle(.dsLinkStrong)
             }
         }
+        .onAppear { model.actions.doneShown() }
     }
 
     @ObservedObject private var licence = LicenceManager.shared

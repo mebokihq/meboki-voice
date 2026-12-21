@@ -916,6 +916,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return "Couldn't change Launch at login: \(error.localizedDescription)"
                 }
             },
+            doneShown: { [weak self] in self?.applyLaunchAtLoginDefault() },
             finish: { [weak self] in self?.onboarding?.close() })
         let controller = OnboardingWindowController(model: onboardingModel, state: state, store: store)
         controller.onClose = { [weak self] byUser in
@@ -923,6 +924,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.micTest(false, for: .onboarding)
             if self.toOnboarding, self.state.isRecording { self.cancel(reason: "Welcome window closed") }
             guard byUser, !Prefs.onboardingDone else { return }
+            self.applyLaunchAtLoginDefault()  // closed before the last page
             Prefs.onboardingDone = true
             // Closed before the microphone page: ask now, as a launch without the Welcome window would.
             if AudioCapture.permission == .notDetermined {
@@ -932,6 +934,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.showLicenceWindowIfDue() }
         }
         return controller
+    }
+
+    /// Launch at login is on by default: turned on once, during the first run. People who already finished the
+    /// Welcome window keep what they have, and so does anyone who turned it off here or in System Settings.
+    private func applyLaunchAtLoginDefault() {
+        guard !Prefs.onboardingDone, !Prefs.launchAtLoginDefaulted else { return }
+        Prefs.launchAtLoginDefaulted = true
+        let service = SMAppService.mainApp
+        if service.status != .enabled, service.status != .requiresApproval {
+            do { try service.register() } catch { Log.write("onboarding: launch at login by default failed: \(error)") }
+        }
+        onboardingModel.launchAtLogin = service.status == .enabled
     }
 
     /// Accessibility was just given: the Welcome window's page moves on by itself (canvas › Onboarding).

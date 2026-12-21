@@ -31,6 +31,8 @@ struct OnboardingActions {
     var openSettings: (SettingsPane) -> Void = { _ in }
     /// Returns an error message when the system refused.
     var setLaunchAtLogin: (Bool) -> String? = { _ in nil }
+    /// The last page came up: a first run turns Launch at login on here, next to its switch.
+    var doneShown: () -> Void = {}
     /// The last page's Finish.
     var finish: () -> Void = {}
 }

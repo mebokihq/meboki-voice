@@ -37,6 +37,8 @@ enum Prefs {
         static let yourWords = "yourWords"
         /// The Welcome window was finished or closed by the user (design_code.md §7).
         static let onboardingDone = "onboardingDone"
+        /// Launch at login was turned on by default once (first run only), so a later "off" stays off.
+        static let launchAtLoginDefaulted = "launchAtLoginDefaulted"
         /// Licence notices, each shown once (`LicenceNoticeFlags`).
         static let trialEndNoticeShown = "trialEndNoticeShown"
         static let lastDayNoticeShown = "lastDayNoticeShown"
@@ -98,6 +100,10 @@ enum Prefs {
     static var onboardingDone: Bool {
         get { d.bool(forKey: Key.onboardingDone) }
         set { d.set(newValue, forKey: Key.onboardingDone) }
+    }
+    static var launchAtLoginDefaulted: Bool {
+        get { d.bool(forKey: Key.launchAtLoginDefaulted) }
+        set { d.set(newValue, forKey: Key.launchAtLoginDefaulted) }
     }
     /// The island under the menu bar while dictating. Problems (no microphone, no model) show even when off.
     static var showIsland: Bool { d.bool(forKey: Key.showIsland) }

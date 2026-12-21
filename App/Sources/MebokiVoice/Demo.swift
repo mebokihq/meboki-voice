@@ -52,6 +52,7 @@ final class UIDemo {
                                                    "access": .access, "try": .tryIt, "done": .done]
             let model = OnboardingModel(pickedModelID: Prefs.model.id)
             model.step = arg(after: "--onboarding-demo").flatMap { steps[$0] } ?? .welcome
+            model.launchAtLogin = true
             if args.contains("--apple") {
                 AppleSpeechLanguage.forceRow = true
                 AppleSpeechLanguage.macOverride = arg(after: "--mac-language")
