@@ -12,6 +12,7 @@ struct GeneralPane: View {
     @AppStorage(Prefs.Key.addSpaceAfter) private var addSpaceAfter = true
     @AppStorage(Prefs.Key.showInMenuBar) private var showInMenuBar = true
     @AppStorage(Prefs.Key.sounds) private var sounds = true
+    @AppStorage(Prefs.Key.appearance) private var appearance = AppearanceMode.system.rawValue
     @AppStorage(Prefs.Key.showIsland) private var showIsland = true
     @AppStorage(Prefs.Key.liveText) private var liveText = false
     @ObservedObject private var updates = UpdateController.shared
@@ -70,6 +71,10 @@ struct GeneralPane: View {
                             model.launchAtLogin = on
                         }
                     }), label: "Launch at login")
+                }
+                SettingsDivider()
+                SettingsRow("Appearance", subtitle: "System follows the light or dark setting of your Mac") {
+                    DSSegmented(selection: $appearance, options: AppearanceMode.allCases.map { ($0.rawValue, $0.title) })
                 }
                 SettingsDivider()
                 SettingsRow("Show in menu bar", subtitle: "When off, open Meboki Voice again to see Settings") {

@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Prefs.register()
+        Prefs.appearance.apply()
         state.shortcut = Prefs.shortcut
         state.model = Prefs.model
         menu.delegate = self
@@ -157,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Preferences
 
     private func prefsChanged() {
+        Prefs.appearance.apply()
         let shortcut = Prefs.shortcut
         if shortcut != keys.shortcut { keys.shortcut = shortcut }
         if state.shortcut != shortcut { state.shortcut = shortcut }

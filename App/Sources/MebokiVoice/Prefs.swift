@@ -1,8 +1,33 @@
-import Foundation
+import AppKit
 import MebokiVoiceCore
 
 enum InsertMode: String, CaseIterable {
     case paste, type
+}
+
+/// Settings › General › Appearance: follow macOS, or always light or dark. The island is dark either way, and the
+/// menu-bar icon follows the menu bar.
+enum AppearanceMode: String, CaseIterable {
+    case system, light, dark
+
+    var title: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+
+    /// Sets the whole app's appearance; nil hands it back to macOS, including Auto day and night.
+    @MainActor func apply() {
+        let name: NSAppearance.Name? = switch self {
+        case .system: nil
+        case .light: .aqua
+        case .dark: .darkAqua
+        }
+        guard NSApp.appearance?.name != name else { return }
+        NSApp.appearance = name.flatMap { NSAppearance(named: $0) }
+    }
 }
 
 /// Settings stored in UserDefaults (design_code.md §8). Settings views bind to the same keys with `@AppStorage`
@@ -19,6 +44,7 @@ enum Prefs {
         static let addSpaceAfter = "addSpaceAfter"
         static let showInMenuBar = "showInMenuBar"
         static let sounds = "sounds"
+        static let appearance = "appearance"
         static let showIsland = "showIsland"
         static let liveText = "liveText"
         static let model = "modelID"
@@ -59,6 +85,7 @@ enum Prefs {
             Key.addSpaceAfter: true,
             Key.showInMenuBar: true,
             Key.sounds: true,
+            Key.appearance: AppearanceMode.system.rawValue,
             Key.showIsland: true,
             Key.liveText: false,
             Key.model: Catalog.recommended.id,
@@ -97,6 +124,7 @@ enum Prefs {
         set { d.set(newValue, forKey: Key.showInMenuBar) }
     }
     static var sounds: Bool { d.bool(forKey: Key.sounds) }
+    static var appearance: AppearanceMode { d.string(forKey: Key.appearance).flatMap(AppearanceMode.init) ?? .system }
     static var onboardingDone: Bool {
         get { d.bool(forKey: Key.onboardingDone) }
         set { d.set(newValue, forKey: Key.onboardingDone) }

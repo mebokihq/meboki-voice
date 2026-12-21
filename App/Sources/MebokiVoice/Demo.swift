@@ -19,6 +19,7 @@ final class UIDemo {
         func arg(after flag: String) -> String? {
             args.firstIndex(of: flag).flatMap { args.indices.contains($0 + 1) && !args[$0 + 1].hasPrefix("--") ? args[$0 + 1] : nil }
         }
+        Prefs.appearance.apply()  // `-appearance light|dark` on the command line forces one
         if args.contains("--dark") { NSApp.appearance = NSAppearance(named: .darkAqua) }
         state.accessibilityGranted = true
         state.microphone = .authorized
