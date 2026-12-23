@@ -18,9 +18,7 @@ final class StatusItem: NSObject {
     let menu: NSMenu
 
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let dot = NSView(frame: NSRect(x: 0, y: 0, width: 9, height: 9))
-    private let fill = CALayer()
-    private var appearanceObservation: NSKeyValueObservation?
+    private let dot = DotView(frame: NSRect(x: 0, y: 0, width: 9, height: 9))
 
     var state: State = .idle { didSet { if state != oldValue { update() } } }
     var isOpen = false { didSet { if isOpen != oldValue { updateHighlight() } } }
@@ -40,18 +38,8 @@ final class StatusItem: NSObject {
         button.action = #selector(clicked)
         button.sendAction(on: [.leftMouseDown, .rightMouseUp])
         button.setAccessibilityHelp("Click for dictation controls. Right-click for the menu.")
-        // A 6 pt brand dot with a 1.5 pt ring in the menu-bar text color.
-        dot.wantsLayer = true
-        dot.layer?.cornerRadius = 4.5
-        fill.frame = CGRect(x: 1.5, y: 1.5, width: 6, height: 6)
-        fill.cornerRadius = 3
-        fill.backgroundColor = NSColor(srgbRed: 1, green: 0x3D / 255, blue: 0x6E / 255, alpha: 1).cgColor
-        dot.layer?.addSublayer(fill)
         dot.isHidden = true
         button.addSubview(dot)
-        appearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.update() } }
-        }
         update()
     }
 
@@ -109,13 +97,9 @@ final class StatusItem: NSObject {
         button.image = image
         let updateDot = hasUpdate && state != .listening
         dot.isHidden = state != .listening && !updateDot
-        fill.backgroundColor = updateDot ? NSColor(DS.ok).cgColor
-            : NSColor(srgbRed: 1, green: 0x3D / 255, blue: 0x6E / 255, alpha: 1).cgColor
+        dot.fill = updateDot ? NSColor(DS.ok) : DotView.brand
         let b = button.bounds
         dot.frame = CGRect(x: b.midX + 6 - 4.5, y: button.isFlipped ? 1.5 : b.maxY - 1.5 - 9, width: 9, height: 9)
-        button.effectiveAppearance.performAsCurrentDrawingAppearance {
-            dot.layer?.backgroundColor = NSColor.labelColor.cgColor
-        }
         let label: String
         switch state {
         case .idle: label = "Meboki Voice"
@@ -126,5 +110,22 @@ final class StatusItem: NSObject {
         case .locked: label = "Meboki Voice, trial ended"
         }
         button.setAccessibilityLabel(hasUpdate ? label + ", update available" : label)
+    }
+}
+
+/// A 6 pt dot with a 1.5 pt ring in the menu-bar text color. It draws itself, so the ring picks up whatever
+/// appearance AppKit draws it in (each menu bar's copy of the item can differ). Watching `effectiveAppearance` and
+/// recoloring instead fed a loop: the recolor made the status item redraw its copies, which changed the
+/// appearance again, and the main thread (where the key tap runs) spun at full CPU and dropped keys.
+private final class DotView: NSView {
+    static let brand = NSColor(srgbRed: 1, green: 0x3D / 255, blue: 0x6E / 255, alpha: 1)
+
+    var fill: NSColor = DotView.brand { didSet { if fill != oldValue { needsDisplay = true } } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.labelColor.setFill()
+        NSBezierPath(ovalIn: bounds).fill()
+        fill.setFill()
+        NSBezierPath(ovalIn: bounds.insetBy(dx: 1.5, dy: 1.5)).fill()
     }
 }
